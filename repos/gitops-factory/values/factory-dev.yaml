@@ -1,0 +1,26 @@
+environment: dev
+image: { digest: "__PLATFORM_DIGEST__" }
+gui: { image: { digest: "__GUI_DIGEST__" } }
+aws:
+  region: us-east-1
+  endpointUrl: http://floci.cjf.localtest.me:4566   # emulator only
+  emulatorAccountId: "200000000001"                # emulator only
+ingress:
+  host: factory.cjf.localtest.me
+  channelsHost: channels.cjf.localtest.me
+secrets: { prefix: factory/dev }
+autoscaling: { minReplicas: 1, maxReplicas: 3 }
+otlpEndpoint: http://otel-collector.monitoring.svc.cluster.local:4318
+pollSeconds: 5
+projects:
+  - name: demo-app
+    repository: demo-app
+    gitopsRepository: gitops-demo
+    infraRepository: infra-live
+    ciContext: "ci / verify (pull_request)"
+    imageContext: factory/image
+    environments:
+      - { name: dev, application: demo-app-dev, valuesPath: envs/dev/values.yaml, healthUrl: "http://demo-dev.cjf.localtest.me/healthz", consoleUrl: "http://argocd.cjf.localtest.me/applications/argocd/demo-app-dev" }
+      - { name: test, application: demo-app-test, valuesPath: envs/test/values.yaml, healthUrl: "http://demo-test.cjf.localtest.me/healthz", consoleUrl: "http://argocd.cjf.localtest.me/applications/argocd/demo-app-test" }
+      - { name: staging, application: demo-app-staging, valuesPath: envs/staging/values.yaml, healthUrl: "http://demo-staging.cjf.localtest.me/healthz", consoleUrl: "http://argocd.cjf.localtest.me/applications/argocd/demo-app-staging" }
+      - { name: prod, application: demo-app-prod, valuesPath: envs/prod/values.yaml, healthUrl: "http://demo-prod.cjf.localtest.me/healthz", consoleUrl: "http://argocd.cjf.localtest.me/applications/argocd/demo-app-prod" }

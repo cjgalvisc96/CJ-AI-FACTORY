@@ -1,0 +1,10 @@
+environment: dev
+image:
+  repository: 000000000000.dkr.ecr.us-east-1.amazonaws.com/demo/demo-app
+  digest: ""
+replicas: 2
+host: demo.example.com
+ingressClassName: alb
+canary:
+  weight: 50
+  pauseSeconds: 15

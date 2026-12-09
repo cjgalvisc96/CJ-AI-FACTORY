@@ -1,0 +1,35 @@
+"""What the API needs from the rest of the system, as plain application services and ports."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from factory.contexts.agents.domain.model import Project
+from factory.contexts.agents.domain.ports import DeploymentLedger, FindingStore
+from factory.contexts.governance.application.service import GovernanceService
+from factory.contexts.governance.domain.model import Principal
+from factory.contexts.governance.domain.ports import AutonomyPolicy
+from factory.contexts.usecases.application.service import UseCaseService
+
+
+class Projects(Protocol):
+    def get(self, name: str) -> Project: ...
+
+    def names(self) -> list[str]: ...
+
+
+@dataclass(frozen=True)
+class ApiDeps:
+    tenant: str
+    environment: str
+    use_cases: UseCaseService
+    governance: GovernanceService
+    policy: AutonomyPolicy
+    projects: Projects
+    ledger: DeploymentLedger
+    findings: FindingStore
+    authenticate: Callable[[str], Principal]
+    login: Callable[[str, str], dict[str, Any]]
+    token_totals: Callable[[], list[dict[str, Any]]]
+    queue_depths: Callable[[], dict[str, int]]
+    cors_origins: tuple[str, ...] = ()

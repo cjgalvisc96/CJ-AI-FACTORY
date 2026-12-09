@@ -1,0 +1,4 @@
+apiVersion: v2
+name: cluster-bootstrap
+description: Pre-GitOps cluster add-ons owned by Terragrunt
+version: 0.1.0

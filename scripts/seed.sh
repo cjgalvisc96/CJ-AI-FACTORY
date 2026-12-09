@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Seeds everything that sits between "infrastructure applied" and "factory running":
+#   - the Git repositories in Gitea (this monorepo's directories become the plan's repos)
+#   - CI configuration (registry variables, signing key, status token) and the runner's token
+#   - demo sign-in users in Cognito
+# Idempotent. Repositories the factory writes to (demo-app, gitops-demo) are seeded once and
+# never overwritten; pass --reseed to replace them.
+set -euo pipefail
+ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
+RESEED=false; [ "${1:-}" = "--reseed" ] && RESEED=true
+export AWS_ENDPOINT_URL="${AWS_ENDPOINT_URL:-http://localhost:4566}" AWS_DEFAULT_REGION=us-east-1 AWS_REGION=us-east-1
+as() { AWS_ACCESS_KEY_ID="$(jq -r .access_key_id ".local/creds/$1.json")" AWS_SECRET_ACCESS_KEY="$(jq -r .secret_access_key ".local/creds/$1.json")" "${@:2}"; }
+secret() { as "$1" aws secretsmanager get-secret-value --secret-id "$2" --query SecretString --output text; }
+
+GITEA=http://gitea.cjf.localtest.me ORG=factory
+admin="$(secret shared-tooling shared/gitea/admin)"; bot="$(secret shared-tooling shared/gitea/factory-bot)"
+ADMIN_USER="$(jq -r .username <<<"$admin")" ADMIN_PASS="$(jq -r .password <<<"$admin")"
+BOT_USER="$(jq -r .username <<<"$bot")" BOT_PASS="$(jq -r .password <<<"$bot")"
+api() { curl -sS -u "$ADMIN_USER:$ADMIN_PASS" -H 'Content-Type: application/json' -X "$1" "$GITEA/api/v1$2" "${@:3}"; }
+. .local/images.env
+
+# --- repositories --------------------------------------------------------------------------
+push() { # <repo> <source dir> <sync|once>
+  local repo="$1" src="$2" mode="$3" work; work="$(mktemp -d)"
+  git clone -q "http://$ADMIN_USER:$ADMIN_PASS@${GITEA#http://}/$ORG/$repo.git" "$work" 2>/dev/null
+  if [ "$mode" = once ] && [ "$RESEED" = false ] && git -C "$work" rev-parse -q --verify HEAD >/dev/null; then
+    echo "repo $repo: already seeded"; rm -rf "$work"; return
+  fi
+  find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+  # Only what this monorepo tracks or would track: no caches, state or build output.
+  (cd "$src" && git ls-files -co --exclude-standard -z . | rsync -a --from0 --files-from=- . "$work/")
+  { grep -rlZ '__[A-Z]*_DIGEST__' "$work" --exclude-dir=.git 2>/dev/null || true; } | xargs -0 -r sed -i \
+    "s/__PLATFORM_DIGEST__/$PLATFORM_DIGEST/g; s/__GUI_DIGEST__/$GUI_DIGEST/g; s/__RUNNER_DIGEST__/$RUNNER_DIGEST/g"
+  git -C "$work" add -A
+  if git -C "$work" diff --cached --quiet; then echo "repo $repo: up to date"; else
+    git -C "$work" -c user.name=bootstrap -c user.email=bootstrap@factory.local commit -q -m "Sync from the factory monorepo"
+    git -C "$work" push -q origin HEAD:main; echo "repo $repo: pushed"
+  fi
+  rm -rf "$work"
+}
+push infra-modules infra-modules sync
+push infra-live infra-live sync
+push platform platform sync
+push gitops-factory repos/gitops-factory sync
+push gitops-demo repos/gitops-demo once
+push demo-app repos/demo-app once
+
+# --- CI configuration ------------------------------------------------------------------------
+mkdir -p .local/cosign
+if [ ! -f .local/cosign/cosign.key ]; then
+  export COSIGN_PASSWORD="$(openssl rand -hex 16)"; echo "$COSIGN_PASSWORD" > .local/cosign/password
+  docker run --rm -u "$(id -u)" -e COSIGN_PASSWORD -v "$ROOT/.local/cosign:/keys" -w /keys --entrypoint cosign \
+    "000000000000.dkr.ecr.us-east-1.localhost:4566/factory/runner@$RUNNER_DIGEST" generate-key-pair >/dev/null 2>&1
+fi
+variable() { api POST "/orgs/$ORG/actions/variables/$1" -d "$(jq -n --arg v "$2" '{value:$v}')" -o /dev/null -w '' || true
+             api PUT "/orgs/$ORG/actions/variables/$1" -d "$(jq -n --arg n "$1" --arg v "$2" '{name:$n,value:$v}')" -o /dev/null; }
+ci_secret() { api PUT "/orgs/$ORG/actions/secrets/$1" -d "$(jq -n --arg v "$2" '{data:$v}')" -o /dev/null; }
+variable REGISTRY 000000000000.dkr.ecr.us-east-1.localhost.floci.io:4566
+variable PULL_REGISTRY 000000000000.dkr.ecr.us-east-1.amazonaws.com
+variable BASE_IMAGE 000000000000.dkr.ecr.us-east-1.localhost.floci.io:4566/factory/base-python@$BASE_DIGEST
+ci_secret COSIGN_PRIVATE_KEY "$(cat .local/cosign/cosign.key)"
+ci_secret COSIGN_PASSWORD "$(cat .local/cosign/password)"
+curl -sS -u "$BOT_USER:$BOT_PASS" -X DELETE "$GITEA/api/v1/users/$BOT_USER/tokens/ci-status" -o /dev/null
+ci_secret FACTORY_STATUS_TOKEN "$(curl -sS -u "$BOT_USER:$BOT_PASS" -H 'Content-Type: application/json' \
+  -X POST "$GITEA/api/v1/users/$BOT_USER/tokens" -d '{"name":"ci-status","scopes":["write:repository"]}' | jq -r .sha1)"
+echo "ci: variables, signing key and status token set"
+
+# demo-app: changes reach main only through a pull request with a green required check
+# (the bootstrap administrator may still push, to seed and repair the repository).
+protection="$(jq -n --arg bot "$BOT_USER" --arg admin "$ADMIN_USER" '{branch_name:"main", rule_name:"main", enable_push:true, enable_push_whitelist:true, push_whitelist_usernames:[$admin], enable_merge_whitelist:true,
+  merge_whitelist_usernames:[$bot], enable_status_check:true, status_check_contexts:["ci / verify (pull_request)"], block_on_outdated_branch:false}')"
+api POST "/repos/$ORG/demo-app/branch_protections" -d "$protection" -o /dev/null
+api PATCH "/repos/$ORG/demo-app/branch_protections/main" -d "$protection" -o /dev/null
+echo "demo-app: main is protected"
+
+# Runner registration token (minted by Gitea): the one secret the hub's GitOps tree cannot carry.
+token="$(api POST /admin/actions/runners/registration-token | jq -r .token)"
+export KUBECONFIG="$ROOT/.local/kube/hub.yaml"
+kubectl create namespace gitea-runner --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+kubectl -n gitea-runner create secret generic runner-registration --from-literal=token="$token" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+echo "runner: registration secret applied"
+
+# --- sign-in users -----------------------------------------------------------------------------
+pool="$(as factory-dev aws ssm get-parameter --name /factory/dev/identity --query Parameter.Value --output text | jq -r .userPoolId)"
+[ -f .local/users.env ] || printf 'FACTORY_PASSWORD=%s\n' "Cj-$(openssl rand -hex 8)!" > .local/users.env
+. .local/users.env
+user() { # <email> <groups...>
+  as factory-dev aws cognito-idp admin-create-user --user-pool-id "$pool" --username "$1" --message-action SUPPRESS \
+    --user-attributes Name=email,Value="$1" Name=email_verified,Value=true >/dev/null 2>&1 || true
+  as factory-dev aws cognito-idp admin-set-user-password --user-pool-id "$pool" --username "$1" --password "$FACTORY_PASSWORD" --permanent
+  for group in "${@:2}"; do as factory-dev aws cognito-idp admin-add-user-to-group --user-pool-id "$pool" --username "$1" --group-name "$group"; done
+}
+user admin@factory.local admins approvers prod-approvers
+user approver@factory.local approvers
+user viewer@factory.local viewers
+echo "users: admin@ approver@ viewer@factory.local (password in .local/users.env)"

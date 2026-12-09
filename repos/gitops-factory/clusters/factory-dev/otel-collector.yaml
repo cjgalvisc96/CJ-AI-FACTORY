@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-collector-factory-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  destination: { name: factory-dev, namespace: monitoring }
+  source:
+    repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+    chart: opentelemetry-collector
+    targetRevision: 0.184.3
+    helm:
+      releaseName: opentelemetry-collector
+      valuesObject:
+        mode: deployment
+        image: { repository: otel/opentelemetry-collector-contrib }
+        fullnameOverride: otel-collector
+        config:
+          receivers: { otlp: { protocols: { http: { endpoint: "0.0.0.0:4318" }, grpc: { endpoint: "0.0.0.0:4317" } } } }
+          processors: { batch: {} }
+          # Traces are logged by the collector here; on AWS point this at X-Ray (awsxray exporter).
+          exporters: { debug: { verbosity: basic } }
+          service:
+            pipelines:
+              traces: { receivers: [otlp], processors: [batch], exporters: [debug] }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

@@ -1,0 +1,13 @@
+{{- range $key, $name := .Values.namespaces }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "factory.labels" $ | nindent 4 }}
+    factory.cj/zone: {{ $key }}
+    pod-security.kubernetes.io/enforce: {{ ternary "restricted" "baseline" (eq $key "sandboxes") }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+{{- end }}

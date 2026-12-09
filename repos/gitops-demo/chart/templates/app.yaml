@@ -1,0 +1,85 @@
+{{- /* Nothing is deployed until the factory has released a first digest to this environment. */ -}}
+{{- if .Values.image.digest }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-app
+  labels: { app.kubernetes.io/name: demo-app }
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app.kubernetes.io/name: demo-app }
+  strategy:
+    canary:
+      stableService: demo-app
+      canaryService: demo-app-canary
+      steps:
+        - setWeight: {{ .Values.canary.weight }}
+        - pause: { duration: {{ .Values.canary.pauseSeconds }}s }
+        # A failed analysis aborts the rollout and the stable version keeps all traffic.
+        - analysis:
+            templates: [{ templateName: demo-app-health }]
+        - setWeight: 100
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: demo-app }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: demo-app
+          image: {{ .Values.image.repository }}@{{ .Values.image.digest }}
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: APP_ENVIRONMENT, value: {{ .Values.environment | quote }} }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 3 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 15 }
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 96Mi } }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: demo-app-health
+spec:
+  metrics:
+    - name: canary-answers
+      interval: 5s
+      count: 4
+      failureLimit: 1
+      successCondition: result == "ok"
+      provider:
+        web:
+          url: http://demo-app-canary.{{ .Release.Namespace }}.svc.cluster.local:8080/healthz
+          jsonPath: "{$.status}"
+{{- range $name := list "demo-app" "demo-app-canary" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: demo-app }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: demo-app
+spec:
+  ingressClassName: {{ .Values.ingressClassName }}
+  rules:
+    - host: {{ .Values.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: demo-app, port: { number: 8080 } } }
+{{- end }}

@@ -1,0 +1,55 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus-factory-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  destination: { name: factory-dev, namespace: monitoring }
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus
+    targetRevision: 31.0.2
+    helm:
+      releaseName: prometheus
+      valuesObject:
+        server:
+          persistentVolume: { enabled: false }
+          retention: 2d
+          global: { scrape_interval: 30s }
+        prometheus-pushgateway: { enabled: false }
+        prometheus-node-exporter: { enabled: false }
+        kube-state-metrics: { enabled: true }
+        alertmanager:
+          persistence: { enabled: false }
+          extraSecretMounts:
+            - { name: channels, mountPath: /etc/factory, secretName: factory-channels, readOnly: true }
+          config:
+            route: { receiver: factory, group_by: [alertname, environment], group_wait: 10s, repeat_interval: 6h }
+            receivers:
+              - name: factory
+                webhook_configs:
+                  - url: http://channel-adapters.factory-system.svc.cluster.local:8080/channels/alertmanager
+                    http_config: { authorization: { type: Bearer, credentials_file: /etc/factory/CHANNEL_SHARED_SECRET } }
+        serverFiles:
+          alerting_rules.yml:
+            groups:
+              - name: factory
+                rules:
+                  - alert: FactoryWorkerErrors
+                    expr: sum by (role) (increase(factory_worker_messages_total{result="error"}[10m])) > 3
+                    for: 2m
+                    labels: { severity: high, project: demo-app, environment: factory }
+                    annotations: { summary: "Factory worker {{ $labels.role }} keeps failing messages" }
+                  - alert: FactoryApiErrors
+                    expr: sum(rate(factory_api_requests_total{status=~"5.."}[5m])) > 0.1
+                    for: 5m
+                    labels: { severity: high, project: demo-app, environment: factory }
+                    annotations: { summary: "The factory API is returning server errors" }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

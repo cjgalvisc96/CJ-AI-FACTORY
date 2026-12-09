@@ -1,0 +1,161 @@
+[project]
+name = "cj-ai-factory"
+version = "0.1.0"
+description = "AI software factory control plane and agents (EKS, Step Functions, Bedrock, Argo CD)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "boto3>=1.35",
+    "httpx>=0.27",
+    "typer>=0.12",
+    "pyjwt[crypto]>=2.9",
+    "prometheus-client>=0.21",
+    "psycopg[binary]>=3.2",
+    "pyyaml>=6.0",
+]
+
+[project.scripts]
+factory-api = "factory.presentation.api.main:main"
+factory-channels = "factory.presentation.channels.main:main"
+factory-worker = "factory.presentation.workers.main:main"
+factory-sandbox = "factory.sandbox.main:main"
+factory-dbinit = "factory.core.dbinit:main"
+factory = "factory.presentation.cli.main:app"
+
+[dependency-groups]
+dev = ["ruff>=0.8", "pyright>=1.1.390", "import-linter>=2.1", "vulture>=2.13"]
+test = ["pytest>=8.3", "pytest-cov>=6.0", "pytest-xdist>=3.6", "pytest-randomly>=3.16"]
+docs = ["mkdocs-material>=9.5"]
+observability = [
+    "opentelemetry-sdk>=1.28",
+    "opentelemetry-exporter-otlp-proto-http>=1.28",
+    "opentelemetry-instrumentation-fastapi>=0.49b0",
+    "opentelemetry-instrumentation-botocore>=0.49b0",
+]
+
+[tool.uv]
+default-groups = ["dev", "test", "observability"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/factory"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "C4", "SIM", "RUF"]
+ignore = [
+    "B008", # FastAPI Depends() in defaults is idiomatic
+    "E501", # the formatter owns line length; long strings are not wrapped by hand
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["factory"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q -n 4 --dist loadscope"
+markers = ["integration: needs the local AWS emulator (self-skips without AWS_ENDPOINT_URL)"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/factory"]
+omit = [
+    "*/infrastructure/*",    # AWS/Gitea/Kubernetes adapters: covered by the integration tier against the emulator
+    "*/container.py",        # composition roots: wiring only
+    "*/main.py",             # process entrypoints
+    "*/core/telemetry.py",   # optional OTel wiring, needs a collector
+    "*/core/dbinit.py",      # one-shot migration job
+    "*/core/identity.py",    # Cognito/boto3 adapter
+    "*/presentation/cli/*",  # exercised via CLI smoke
+]
+
+[tool.coverage.report]
+fail_under = 97
+show_missing = true
+exclude_lines = ["pragma: no cover", "raise NotImplementedError", "if TYPE_CHECKING:", "\\.\\.\\."]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+
+[tool.vulture]
+paths = ["src", "vulture_allowlist.py"]
+min_confidence = 70
+
+[tool.importlinter]
+root_packages = ["factory"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layering inside every bounded context: infrastructure -> application -> domain"
+type = "layers"
+layers = ["infrastructure", "application", "domain"]
+containers = [
+    "factory.contexts.shared",
+    "factory.contexts.usecases",
+    "factory.contexts.governance",
+    "factory.contexts.agents",
+    "factory.contexts.channels",
+]
+exhaustive = false
+
+[[tool.importlinter.contracts]]
+name = "Bounded contexts are independent"
+type = "independence"
+modules = [
+    "factory.contexts.usecases",
+    "factory.contexts.governance",
+    "factory.contexts.agents",
+    "factory.contexts.channels",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and application layers are framework- and SDK-free"
+type = "forbidden"
+source_modules = [
+    "factory.contexts.shared.domain",
+    "factory.contexts.shared.application",
+    "factory.contexts.usecases.domain",
+    "factory.contexts.usecases.application",
+    "factory.contexts.governance.domain",
+    "factory.contexts.governance.application",
+    "factory.contexts.agents.domain",
+    "factory.contexts.agents.application",
+    "factory.contexts.channels.domain",
+    "factory.contexts.channels.application",
+]
+forbidden_modules = ["fastapi", "boto3", "botocore", "httpx", "psycopg", "typer", "uvicorn"]
+
+[[tool.importlinter.contracts]]
+name = "Presentation depends on application, not on infrastructure"
+type = "forbidden"
+source_modules = ["factory.presentation.api", "factory.presentation.workers", "factory.presentation.channels"]
+forbidden_modules = [
+    "factory.contexts.shared.infrastructure",
+    "factory.contexts.usecases.infrastructure",
+    "factory.contexts.governance.infrastructure",
+    "factory.contexts.agents.infrastructure",
+    "factory.contexts.channels.infrastructure",
+    "boto3",
+]
+ignore_imports = ["factory.presentation.*.main -> factory.core.container"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "The sandbox runs untrusted work and never imports the control plane"
+type = "forbidden"
+source_modules = ["factory.sandbox"]
+forbidden_modules = ["factory.contexts", "factory.presentation", "factory.core"]

@@ -1,0 +1,74 @@
+environment: dev
+tenant: cj
+defaultProject: demo-app
+
+image:
+  repository: 000000000000.dkr.ecr.us-east-1.amazonaws.com/factory/platform
+  digest: ""   # pinned by the GitOps repo; a tag is never deployed
+gui:
+  image:
+    repository: 000000000000.dkr.ecr.us-east-1.amazonaws.com/factory/gui
+    digest: ""
+  replicas: 1
+
+aws:
+  region: us-east-1
+  # Only for an emulator. On AWS leave empty: the SDKs find the regional endpoints themselves.
+  endpointUrl: ""
+  emulatorAccountId: ""
+
+ingress:
+  className: alb
+  host: factory.example.com
+  channelsHost: channels.example.com
+  annotations: {}
+
+namespaces:
+  system: factory-system
+  agents: factory-agents
+  sandboxes: sandboxes
+
+# Secrets live in AWS Secrets Manager and reach pods through External Secrets.
+secrets:
+  storeName: factory-aws
+  prefix: factory/dev
+  refreshInterval: 5m
+
+api:
+  replicas: 1
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { memory: 512Mi }
+
+# Queue workers. `agent: true` puts the worker in the agents namespace and scales it on its
+# own SQS queue with KEDA; the rest are small always-on control-plane consumers.
+workers:
+  intake: { serviceAccount: intake, queue: agent-tasks-intake, agent: true, secrets: [git, database] }
+  spec: { serviceAccount: spec, queue: agent-tasks-spec, agent: true, secrets: [git, database] }
+  coding: { serviceAccount: coding-ctl, queue: agent-tasks-coding, agent: true, secrets: [git, database] }
+  verification: { serviceAccount: verification, queue: agent-tasks-verification, agent: true, secrets: [git, database] }
+  release: { serviceAccount: release, queue: agent-tasks-release, agent: true, secrets: [git, argocd, database] }
+  ops: { serviceAccount: ops-triage, queue: ops-findings, agent: true, secrets: [database] }
+  approval: { serviceAccount: approval, queue: approval-requests, agent: false, secrets: [] }
+  workflow-starter: { serviceAccount: workflow-starter, queue: usecase-intake, agent: false, secrets: [] }
+
+workerResources:
+  requests: { cpu: 25m, memory: 160Mi }
+  limits: { memory: 512Mi }
+
+autoscaling:
+  enabled: true
+  minReplicas: 0
+  maxReplicas: 4
+  queueLength: 2
+  accountId: ""
+
+sandbox:
+  deadlineSeconds: 1500
+  maxAttempts: 3
+
+pollSeconds: 10
+otlpEndpoint: ""
+
+# Projects the factory delivers to (rendered into /etc/factory/projects.yaml).
+projects: []

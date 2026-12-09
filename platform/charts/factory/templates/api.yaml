@@ -1,0 +1,125 @@
+{{- $ns := .Values.namespaces.system }}
+{{- range $name := list "api" "channel-adapters" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+spec:
+  replicas: {{ $.Values.api.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $name }} }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}
+        {{- include "factory.labels" $ | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        checksum/projects: {{ toYaml $.Values.projects | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- include "factory.podSecurity" $ | nindent 6 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "factory.image" $ }}
+          command: [{{ ternary "factory-api" "factory-channels" (eq $name "api") }}]
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            {{- include "factory.env" $ | nindent 12 }}
+            - { name: FACTORY_ROLE, value: {{ $name }} }
+          envFrom:
+            - secretRef: { name: factory-{{ ternary "database" "channels" (eq $name "api") }} }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 20, failureThreshold: 3 }
+          resources: {{- toYaml $.Values.api.resources | nindent 12 }}
+          {{- include "factory.containerSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - { name: projects, mountPath: /etc/factory, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: projects, configMap: { name: factory-projects } }
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+spec:
+  # NodePort: the ALB controller of EKS Auto Mode targets instances for Service backends.
+  type: {{ ternary "ClusterIP" "NodePort" (eq $name "api") }}
+  selector: { app.kubernetes.io/name: {{ $name }} }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gui
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.gui.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: gui }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gui
+        {{- include "factory.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 101, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: gui
+          image: {{ required "gui.image.digest is required" .Values.gui.image.digest | printf "%s@%s" .Values.gui.image.repository }}
+          ports: [{ name: http, containerPort: 8080 }]
+          env:
+            - { name: API_UPSTREAM, value: "http://api.{{ $ns }}.svc.cluster.local:8080" }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5 }
+          resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gui
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" . | nindent 4 }}
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: gui }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+{{- range $item := list (dict "name" "gui" "host" .Values.ingress.host) (dict "name" "channel-adapters" "host" .Values.ingress.channelsHost) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $item.name }}
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+  {{- with $.Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ $.Values.ingress.className }}
+  rules:
+    - host: {{ $item.host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $item.name }}, port: { number: 8080 } } }
+{{- end }}

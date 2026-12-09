@@ -1,0 +1,12 @@
+{{- range $ns := list .Values.namespaces.system .Values.namespaces.agents }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: factory-projects
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+data:
+  projects.yaml: |
+    {{- toYaml (dict "projects" $.Values.projects) | nindent 4 }}
+{{- end }}

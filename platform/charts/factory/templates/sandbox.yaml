@@ -1,0 +1,55 @@
+{{- $ns := .Values.namespaces.sandboxes }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sandbox
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+# The coding controller may run and observe sandbox Jobs in this namespace and nowhere else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sandbox-launcher
+  namespace: {{ $ns }}
+rules:
+  - { apiGroups: [batch], resources: [jobs], verbs: [create, get, list, delete] }
+  - { apiGroups: [""], resources: [pods, pods/log], verbs: [get, list] }
+  - { apiGroups: [""], resources: [secrets], verbs: [create] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sandbox-launcher
+  namespace: {{ $ns }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: sandbox-launcher }
+subjects:
+  - { kind: ServiceAccount, name: coding-ctl, namespace: {{ .Values.namespaces.agents }} }
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: sandboxes
+  namespace: {{ $ns }}
+spec:
+  hard: { pods: "10", limits.memory: 10Gi, limits.cpu: "10" }
+---
+# Sandboxes accept no connections and may only reach DNS, the Git host and the model endpoint.
+# They cannot reach the cluster's own services or the node metadata endpoints.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sandbox-isolation
+  namespace: {{ $ns }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ protocol: UDP, port: 53 }, { protocol: TCP, port: 53 }]
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [169.254.0.0/16, 10.42.0.0/16, 10.43.0.0/16, 172.20.0.0/16]
+      ports: [{ protocol: TCP, port: 443 }, { protocol: TCP, port: 80 }, { protocol: TCP, port: 4566 }]

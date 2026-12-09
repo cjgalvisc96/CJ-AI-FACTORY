@@ -1,0 +1,48 @@
+# The pilot project: one Application per environment, all rendering the same chart with the
+# environment's values file. The release agent only ever edits those values files.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: demo
+  namespace: argocd
+spec:
+  description: Pilot project delivered by the factory
+  sourceRepos: [http://gitea.cjf.localtest.me/factory/gitops-demo.git]
+  destinations:
+    - { name: app-nonprod, namespace: "demo-*" }
+    - { name: app-prod, namespace: "demo-*" }
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: demo-app
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - list:
+        elements:
+          - { env: dev, cluster: app-nonprod }
+          - { env: test, cluster: app-nonprod }
+          - { env: staging, cluster: app-nonprod }
+          - { env: prod, cluster: app-prod }
+  template:
+    metadata:
+      name: demo-app-{{ .env }}
+      labels: { factory.cj/project: demo-app, factory.cj/env: "{{ .env }}" }
+    spec:
+      project: demo
+      destination: { name: "{{ .cluster }}", namespace: "demo-{{ .env }}" }
+      source:
+        repoURL: http://gitea.cjf.localtest.me/factory/gitops-demo.git
+        targetRevision: main
+        path: chart
+        helm:
+          releaseName: demo-app
+          valueFiles: ["../envs/{{ .env }}/values.yaml"]
+      syncPolicy:
+        automated: { prune: true, selfHeal: true }
+        syncOptions: [CreateNamespace=true]
+        retry: { limit: 5, backoff: { duration: 10s, factor: 2, maxDuration: 2m } }

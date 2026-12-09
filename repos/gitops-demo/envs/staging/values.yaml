@@ -1,0 +1,5 @@
+environment: staging
+host: demo-staging.cjf.localtest.me
+replicas: 2
+image:
+  digest: ""

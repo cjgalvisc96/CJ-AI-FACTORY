@@ -1,0 +1,15 @@
+.local/
+.terragrunt-cache/
+.terragrunt-stack/
+.terraform/
+*.tfstate*
+backend.tf
+provider.tf
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+*.egg-info/
+.coverage

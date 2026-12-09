@@ -1,0 +1,5 @@
+apiVersion: v2
+name: demo-app
+description: Pilot service delivered by the CJ AI Factory
+type: application
+version: 0.1.0

@@ -1,0 +1,31 @@
+# Gitea Actions runner. Jobs run inside this unprivileged toolbox container; there is no
+# Docker daemon. The registration token Secret is created at bootstrap, outside Git.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: runner
+  namespace: gitea-runner
+spec:
+  serviceName: runner
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: runner }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: runner }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: runner
+          image: 000000000000.dkr.ecr.us-east-1.amazonaws.com/factory/runner@__RUNNER_DIGEST__
+          env:
+            - { name: GITEA_INSTANCE_URL, value: "http://gitea.cjf.localtest.me" }
+            - { name: RUNNER_HOME, value: /data }
+            - { name: HOME, value: /data }
+            - name: GITEA_RUNNER_REGISTRATION_TOKEN
+              valueFrom: { secretKeyRef: { name: runner-registration, key: token } }
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 2Gi } }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes: [{ name: data, emptyDir: {} }]

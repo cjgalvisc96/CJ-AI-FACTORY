@@ -1,0 +1,63 @@
+# The runner executes steps directly in its own toolbox image (no Docker daemon): images are
+# assembled with crane, which needs no privileges.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  REGISTRY: ${{ vars.REGISTRY }}
+  IMAGE_REPOSITORY: ${{ vars.REGISTRY }}/demo/demo-app
+  PULL_REPOSITORY: ${{ vars.PULL_REGISTRY }}/demo/demo-app
+  API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+
+jobs:
+  verify:
+    runs-on: factory
+    steps:
+      - name: Checkout
+        run: |
+          git init -q . && git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -t .
+      - name: Scan source (vulnerabilities, secrets, misconfiguration)
+        run: trivy fs --quiet --scanners secret,misconfig --exit-code 1 --severity HIGH,CRITICAL .
+
+  image:
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: factory
+    steps:
+      - name: Checkout
+        run: |
+          git init -q . && git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          git -c http.extraHeader="Authorization: token ${{ github.token }}" fetch -q --depth 1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+      - name: Build and push
+        run: |
+          tar -cf /tmp/app.tar --transform 's,^,srv/,' app
+          tag="${IMAGE_REPOSITORY}:${{ github.sha }}"
+          # Tags are immutable in the registry, so the unconfigured layer gets its own tag.
+          crane append --insecure --base "${{ vars.BASE_IMAGE }}" --new_layer /tmp/app.tar --new_tag "$tag-layers"
+          crane mutate --insecure "$tag-layers" --workdir /srv --user 10001 \
+            --entrypoint python3,-m,app.server --env "APP_VERSION=${{ github.sha }}" --tag "$tag"
+          echo "DIGEST=$(crane digest --insecure "$tag")" >> "$GITHUB_ENV"
+      - name: SBOM
+        run: syft scan dir:. --quiet --output spdx-json=sbom.spdx.json
+      - name: Sign image and attach SBOM
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          ref="${IMAGE_REPOSITORY}@${DIGEST}"
+          cosign sign --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry "$ref"
+          cosign attest --yes --key env://COSIGN_PRIVATE_KEY --tlog-upload=false --allow-insecure-registry \
+            --type spdxjson --predicate sbom.spdx.json "$ref"
+      - name: Report the digest to the factory
+        run: |
+          curl -sf -X POST "$API/statuses/${{ github.sha }}" \
+            -H "Authorization: token ${{ secrets.FACTORY_STATUS_TOKEN }}" -H 'Content-Type: application/json' \
+            -d "{\"context\":\"factory/image\",\"state\":\"success\",\"description\":\"${PULL_REPOSITORY}@${DIGEST}\"}"

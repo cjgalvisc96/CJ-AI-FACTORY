@@ -1,0 +1,5 @@
+environment: test
+host: demo-test.cjf.localtest.me
+replicas: 2
+image:
+  digest: ""

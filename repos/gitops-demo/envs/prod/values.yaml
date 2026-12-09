@@ -1,0 +1,5 @@
+environment: prod
+host: demo-prod.cjf.localtest.me
+replicas: 3
+image:
+  digest: ""

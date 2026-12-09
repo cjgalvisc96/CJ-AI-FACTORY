@@ -1,0 +1,64 @@
+# Admission guardrails for application clusters. Deployments come only through Argo CD, and
+# what Argo CD deploys must look like what the factory's CI produced.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-image-digest
+  annotations:
+    policies.kyverno.io/description: Workloads in project namespaces run images pinned by digest, never by tag.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: digest-only
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: ["demo-*"] }
+      validate:
+        message: "Images must be referenced by digest (image@sha256:...)."
+        pattern:
+          spec:
+            containers:
+              - image: "*@sha256:*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: restrict-registries
+  annotations:
+    policies.kyverno.io/description: Only images from the organisation's ECR registry may run in project namespaces.
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: ecr-only
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: ["demo-*"] }
+      validate:
+        message: "Images must come from the shared-tooling ECR registry."
+        pattern:
+          spec:
+            containers:
+              - image: "000000000000.dkr.ecr.us-east-1.amazonaws.com/*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-non-root
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: non-root
+      match:
+        any:
+          - resources: { kinds: [Pod], namespaces: ["demo-*"] }
+      validate:
+        message: "Containers must not run as root or escalate privileges."
+        pattern:
+          spec:
+            containers:
+              - securityContext:
+                  runAsNonRoot: true
+                  allowPrivilegeEscalation: false

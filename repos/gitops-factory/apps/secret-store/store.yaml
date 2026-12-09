@@ -1,0 +1,9 @@
+# Cluster-wide door to this account's Secrets Manager. No static credentials: the External
+# Secrets controller authenticates with its own EKS Pod Identity.
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: factory-aws
+spec:
+  provider:
+    aws: { service: SecretsManager, region: us-east-1 }

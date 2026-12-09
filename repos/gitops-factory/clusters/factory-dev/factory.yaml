@@ -1,0 +1,26 @@
+# The factory itself: chart from the platform repository, values from this one.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: factory-factory-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  destination: { name: factory-dev, namespace: factory-system }
+  sources:
+    - repoURL: http://gitea.cjf.localtest.me/factory/platform.git
+      targetRevision: main
+      path: charts/factory
+      helm:
+        releaseName: factory
+        valueFiles: [$values/values/factory-dev.yaml]
+    - repoURL: http://gitea.cjf.localtest.me/factory/gitops-factory.git
+      targetRevision: main
+      ref: values
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

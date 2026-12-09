@@ -1,0 +1,6 @@
+apiVersion: v2
+name: factory
+description: CJ AI Factory control plane, agents and sandbox isolation
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

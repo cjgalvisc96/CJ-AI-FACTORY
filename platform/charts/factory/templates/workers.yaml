@@ -1,0 +1,94 @@
+{{- range $role, $w := .Values.workers }}
+{{- $ns := ternary $.Values.namespaces.agents $.Values.namespaces.system $w.agent }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $w.serviceAccount }}
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $w.serviceAccount }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "factory.labels" $ | nindent 4 }}
+    factory.cj/role: {{ $role }}
+spec:
+  {{- if not (and $w.agent $.Values.autoscaling.enabled) }}
+  replicas: 1
+  {{- end }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $w.serviceAccount }} }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $w.serviceAccount }}
+        factory.cj/role: {{ $role }}
+        {{- include "factory.labels" $ | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        checksum/projects: {{ toYaml $.Values.projects | sha256sum }}
+    spec:
+      serviceAccountName: {{ $w.serviceAccount }}
+      # Long enough for an agent to finish answering its task token after SIGTERM.
+      terminationGracePeriodSeconds: 60
+      {{- include "factory.podSecurity" $ | nindent 6 }}
+      containers:
+        - name: worker
+          image: {{ include "factory.image" $ }}
+          command: [factory-worker]
+          ports: [{ name: metrics, containerPort: 9090 }]
+          env:
+            {{- include "factory.env" $ | nindent 12 }}
+            - { name: FACTORY_ROLE, value: {{ $role }} }
+            {{- if eq $role "coding" }}
+            - { name: FACTORY_SANDBOX_NAMESPACE, value: {{ $.Values.namespaces.sandboxes }} }
+            - { name: FACTORY_SANDBOX_IMAGE, value: {{ include "factory.image" $ | quote }} }
+            - { name: FACTORY_SANDBOX_DEADLINE_SECONDS, value: {{ $.Values.sandbox.deadlineSeconds | quote }} }
+            - { name: FACTORY_CODING_MAX_ATTEMPTS, value: {{ $.Values.sandbox.maxAttempts | quote }} }
+            {{- end }}
+          {{- with $w.secrets }}
+          envFrom:
+            {{- range . }}
+            - secretRef: { name: factory-{{ . }} }
+            {{- end }}
+          {{- end }}
+          livenessProbe: { httpGet: { path: /, port: metrics }, periodSeconds: 30, failureThreshold: 4 }
+          resources: {{- toYaml $.Values.workerResources | nindent 12 }}
+          {{- include "factory.containerSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - { name: projects, mountPath: /etc/factory, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: projects, configMap: { name: factory-projects } }
+        - { name: tmp, emptyDir: {} }
+{{- if and $w.agent $.Values.autoscaling.enabled }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ $w.serviceAccount }}
+  namespace: {{ $ns }}
+  labels: {{- include "factory.labels" $ | nindent 4 }}
+spec:
+  scaleTargetRef: { name: {{ $w.serviceAccount }} }
+  minReplicaCount: {{ $.Values.autoscaling.minReplicas }}
+  maxReplicaCount: {{ $.Values.autoscaling.maxReplicas }}
+  cooldownPeriod: 300
+  triggers:
+    - type: aws-sqs-queue
+      metadata:
+        queueURL: factory-{{ $.Values.environment }}-{{ $w.queue }}
+        queueLength: {{ $.Values.autoscaling.queueLength | quote }}
+        awsRegion: {{ $.Values.aws.region }}
+        # The KEDA operator's own Pod Identity reads queue depth; workers hold no scaling rights.
+        identityOwner: operator
+        {{- if $.Values.aws.endpointUrl }}
+        awsEndpoint: {{ $.Values.aws.endpointUrl }}
+        {{- end }}
+{{- end }}
+{{- end }}
