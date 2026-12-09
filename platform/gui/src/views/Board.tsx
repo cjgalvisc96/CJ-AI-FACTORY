@@ -19,7 +19,7 @@ function Ticket({ u }: { u: UseCase }) {
       <b>{u.title}</b>
       <div className="row">
         {u.waitingForApproval && <Badge value="awaiting approval" tone="warn" />}
-        {u.status === "RELEASING" && u.environment && <Badge value={u.environment} tone="info" />}
+        {u.status === "RELEASING" && u.environment && !u.waitingForApproval && <Badge value={u.environment} tone="info" />}
         {(u.status === "REJECTED" || u.status === "FAILED") && <Badge value={u.status} />}
         <Flags u={u} />
       </div>

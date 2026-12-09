@@ -59,7 +59,8 @@ label input, label textarea { margin-top: 4px; }
 .ticket { display: block; background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 10px; margin-bottom: 8px; color: var(--ink); }
 .ticket:hover { text-decoration: none; box-shadow: 0 2px 8px #0001; }
 .ticket.waiting { border-left-color: var(--warn); }
-.ticket small { color: var(--muted); }
+.ticket b { overflow-wrap: anywhere; }
+.ticket small { color: var(--muted); overflow-wrap: anywhere; }
 
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line); }

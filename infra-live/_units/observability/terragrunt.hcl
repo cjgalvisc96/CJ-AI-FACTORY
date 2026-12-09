@@ -15,7 +15,7 @@ locals {
 }
 inputs = {
   enable_managed_prometheus = local.org.managed_prometheus
-  dlq_arns           = dependency.messaging.outputs.dlq_arns
-  log_retention_days = try(values.log_retention_days, 14)
-  monthly_budget_usd = try(values.monthly_budget_usd, 500)
+  dlq_arns                  = dependency.messaging.outputs.dlq_arns
+  log_retention_days        = try(values.log_retention_days, 14)
+  monthly_budget_usd        = try(values.monthly_budget_usd, 500)
 }

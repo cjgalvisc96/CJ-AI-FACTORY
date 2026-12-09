@@ -1,0 +1,153 @@
+# Everything the repository does, as tasks. Tool versions come from mise.toml.
+version: "3"
+
+vars:
+  PLATFORM: "{{.ROOT_DIR}}/platform"
+
+tasks:
+  default:
+    desc: List tasks
+    cmds: [task --list]
+    silent: true
+
+  # --- local factory ---------------------------------------------------------------------
+  up:
+    desc: Build the whole factory locally on Floci (about 20 minutes on a first run)
+    cmds:
+      - task: infra:substrate
+      - ./scripts/bootstrap-accounts.sh
+      - for: [mgmt, security, shared-tooling, factory-dev, app-nonprod, app-prod]
+        task: infra:apply
+        vars: { DIR: "{{.ITEM}}" }
+      - task: kubeconfigs
+      - ./scripts/images.sh
+      - ./scripts/seed.sh
+      - ./scripts/sync.sh
+
+  down:
+    desc: Remove every local container, volume, credential and state file of the factory
+    prompt: This deletes the local factory including its state. Continue?
+    cmds: [./scripts/down.sh]
+
+  kubeconfigs:
+    desc: Write kubeconfigs for the four clusters to .local/kube
+    cmds:
+      - ./scripts/kubeconfig.sh shared-tooling hub
+      - ./scripts/kubeconfig.sh factory-dev factory-dev
+      - ./scripts/kubeconfig.sh app-nonprod app-nonprod
+      - ./scripts/kubeconfig.sh app-prod app-prod
+
+  images:
+    desc: Build and push the platform, GUI and CI runner images; publish their digests to GitOps
+    cmds: [./scripts/images.sh, ./scripts/seed.sh, ./scripts/sync.sh]
+
+  seed:
+    desc: Publish repositories, CI configuration and demo users (idempotent)
+    cmds: [./scripts/seed.sh]
+
+  sync:
+    desc: Ask Argo CD to re-read Git now
+    cmds: [./scripts/sync.sh]
+
+  # --- infrastructure --------------------------------------------------------------------
+  infra:substrate:
+    desc: Start the Floci emulator (the only locally-stored state)
+    dir: infra-live/_substrate/floci
+    env: { TG_TF_PATH: tofu, TG_NON_INTERACTIVE: "true" }
+    cmds: [terragrunt apply -auto-approve]
+
+  infra:plan:
+    desc: "Plan every unit under a directory: task infra:plan DIR=factory-dev"
+    requires: { vars: [DIR] }
+    cmds: ["./scripts/tg.sh {{.DIR}} plan"]
+
+  infra:apply:
+    desc: "Apply every unit under a directory: task infra:apply DIR=factory-dev"
+    requires: { vars: [DIR] }
+    cmds:
+      - cmd: cd infra-live/{{.DIR}}/us-east-1 && test ! -f terragrunt.stack.hcl || terragrunt stack generate
+        silent: true
+      - ./scripts/tg.sh {{.DIR}} apply
+
+  # --- quality gate ----------------------------------------------------------------------
+  check:
+    desc: The full pre-merge gate (mirrors CI)
+    cmds:
+      - task: check:linter
+      - task: check:types
+      - task: check:deadcode
+      - task: check:architecture
+      - task: test:coverage
+      - task: check:gui
+      - task: check:infra
+
+  check:linter:
+    desc: ruff lint and format check
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run ruff check src tests, uv run ruff format --check src tests]
+
+  check:types:
+    desc: pyright
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run pyright]
+
+  check:deadcode:
+    desc: vulture
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run vulture]
+
+  check:architecture:
+    desc: import-linter contracts
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run lint-imports]
+
+  check:gui:
+    desc: Type-check and build the GUI
+    dir: "{{.PLATFORM}}/gui"
+    cmds: [npm ci --no-audit --no-fund, npm run build]
+
+  check:infra:
+    desc: Format and lint OpenTofu, Terragrunt and Helm sources
+    cmds:
+      - tofu fmt -check -recursive infra-modules
+      - terragrunt hcl fmt --check --working-dir infra-live
+      - helm lint platform/charts/factory --set image.digest=sha256:0 --set gui.image.digest=sha256:0
+      - helm lint repos/gitops-demo/chart
+
+  fmt:
+    desc: Format Python, HCL and Terragrunt sources
+    cmds:
+      - cd platform && uv run ruff format src tests && uv run ruff check --fix src tests
+      - tofu fmt -recursive infra-modules
+      - terragrunt hcl fmt --working-dir infra-live
+
+  test:unit:
+    desc: Unit and architecture tests
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run pytest tests/unit tests/architecture]
+
+  test:coverage:
+    desc: All tests with the coverage gate (>= 97 %)
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run pytest --cov --cov-report=term-missing:skip-covered]
+
+  test:integration:
+    desc: Adapter tests against the running emulator
+    dir: "{{.PLATFORM}}"
+    env: { AWS_ENDPOINT_URL: "http://localhost:4566", AWS_DEFAULT_REGION: us-east-1 }
+    cmds: [uv run pytest tests/integration -m integration]
+
+  # --- documentation ---------------------------------------------------------------------
+  docs:serve:
+    desc: Serve the documentation at http://127.0.0.1:8000
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run --group docs mkdocs serve -f ../mkdocs.yml]
+
+  docs:build:
+    desc: Build the documentation site into site/ (fails on broken links)
+    dir: "{{.PLATFORM}}"
+    cmds: [uv run --group docs mkdocs build --strict -f ../mkdocs.yml]
+
+  docs:screenshots:
+    desc: Re-capture the documentation screenshots from the running factory (Playwright)
+    cmds: [./scripts/screenshots.sh]

@@ -1,0 +1,51 @@
+# HTTP API
+
+Base path `/api/v1`. All routes except sign-in need `Authorization: Bearer <ID token>`.
+Bodies and responses are camelCase JSON. FastAPI serves the OpenAPI document at `/docs`.
+
+| Method | Path | Who | Does |
+|--------|------|-----|------|
+| POST | `/auth/login` | anyone | exchanges e-mail and password for tokens |
+| GET | `/me` | signed in | the caller's e-mail and groups |
+| GET | `/usecases` | signed in | list |
+| POST | `/usecases` | signed in | submit; answers `202` with the id |
+| GET | `/usecases/{id}` | signed in | detail with runs, timeline and gates |
+| POST | `/usecases/{id}/feedback` | signed in | comment, send back or stop |
+| GET | `/approvals` | signed in | gates waiting for a person, with `canDecide` |
+| POST | `/approvals/{gateId}/decision` | allowed by policy | approve, rework or reject |
+| GET | `/environments` | signed in | deployment ledger per project and environment |
+| GET | `/findings` | signed in | triaged signals |
+| GET | `/autonomy` | signed in | the effective matrix and the kill switch |
+| GET | `/policies` | signed in | Cedar policies |
+| PUT | `/policies/{id}` | admins | replace a policy statement |
+| PUT | `/admin/kill-switch` | admins | engage or release |
+| GET | `/metrics/summary` | signed in | KPIs, token usage, queue depth |
+
+## Examples
+
+```bash
+B=http://factory.cjf.localtest.me/api/v1
+T=$(curl -s $B/auth/login -H 'Content-Type: application/json' \
+      -d "{\"email\":\"admin@factory.local\",\"password\":\"$FACTORY_PASSWORD\"}" | jq -r .idToken)
+
+curl -s $B/usecases -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
+  -d '{"title":"Export orders as CSV","description":"From the orders page"}'
+
+curl -s $B/approvals -H "Authorization: Bearer $T"
+curl -s $B/approvals/<gateId>/decision -H "Authorization: Bearer $T" \
+  -H 'Content-Type: application/json' -d '{"decision":"approved"}'
+```
+
+## Errors
+
+```json
+{ "error": "NotFound", "message": "use case uc-… does not exist" }
+```
+
+| Status | Meaning |
+|--------|---------|
+| 401 | missing or invalid token |
+| 403 | policy does not allow this caller |
+| 404 | unknown use case, gate or policy |
+| 409 | the gate was already decided, or the use case is closed |
+| 422 | invalid input, unknown environment, or text blocked by the guardrail |

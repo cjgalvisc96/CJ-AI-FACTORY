@@ -1,0 +1,62 @@
+site_name: CJ AI Factory
+site_description: An AI software factory on AWS EKS, runnable locally on Floci
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+  features: [navigation.sections, navigation.top, content.code.copy, search.highlight]
+  palette:
+    - scheme: default
+      primary: indigo
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - scheme: slate
+      primary: indigo
+      toggle: { icon: material/weather-sunny, name: Light mode }
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Guide:
+      - A use case, end to end: guide/walkthrough.md
+      - The GUI: guide/gui.md
+      - CLI and SDK: guide/cli.md
+      - Onboarding a project: guide/onboarding.md
+  - Architecture:
+      - Overview: architecture.md
+      - Workflow and gates: workflow.md
+      - Autonomy and policy: governance.md
+      - Agents and sandboxes: agents.md
+      - Security model: security.md
+  - Reference:
+      - Infrastructure: reference/infrastructure.md
+      - GitOps and delivery: reference/gitops.md
+      - CI and supply chain: reference/ci.md
+      - Platform code: reference/platform.md
+      - HTTP API: reference/api.md
+      - Events and data: reference/events.md
+  - Operations:
+      - Observability: operations/observability.md
+      - Runbooks: operations/runbooks.md
+      - Development and quality gate: operations/development.md
+  - Plan coverage: plan-coverage.md
+  - Screenshots: screenshots.md
+  - Decisions:
+      - adr/index.md
+      - adr/0001-workflow-engine.md
+      - adr/0002-eks-auto-mode.md
+      - adr/0003-self-managed-argocd.md
+      - adr/0004-sandbox-isolation.md
+      - adr/0005-autonomy-in-policy.md
+      - adr/0006-release-by-git.md
+      - adr/0007-local-emulation.md

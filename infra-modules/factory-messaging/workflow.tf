@@ -141,7 +141,7 @@ locals {
           [{ ErrorEquals = ["Factory.ReleaseRefused"], ResultPath = "$.error", Next = "NotifyRejected" }],
           local.catch,
         )
-        Next       = "Monitoring"
+        Next = "Monitoring"
         Iterator = {
           StartAt = "ReleaseGate"
           States = {

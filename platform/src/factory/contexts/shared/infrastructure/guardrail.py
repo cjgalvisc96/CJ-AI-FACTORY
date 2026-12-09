@@ -12,13 +12,24 @@ from factory.contexts.shared.infrastructure.aws import client
 
 _REDACTIONS = (
     ("EMAIL", re.compile(r"\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b")),
-    ("PHONE", re.compile(r"(?<!\w)\+?\d[\d ()-]{8,}\d(?!\w)")),
+    # Not inside an id, a timestamp or a hash: those are digits too.
+    ("PHONE", re.compile(r"(?<![\w:-])\+?\d[\d ()-]{8,}\d(?![\w-])")),
 )
 _SECRETS = (
     ("AWS_ACCESS_KEY", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("PRIVATE_KEY", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
-    ("CREDIT_CARD", re.compile(r"\b(?:\d[ -]?){13,16}\b")),
 )
+# Candidate card numbers: 13-19 digits in groups, not part of a longer token such as an id,
+# a timestamp or a hash. Only candidates that pass the Luhn check count.
+_CARD = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])")
+
+
+def _luhn(number: str) -> bool:
+    digits = [int(c) for c in number if c.isdigit()][::-1]
+    total = sum(d if i % 2 == 0 else (d * 2 - 9 if d > 4 else d * 2) for i, d in enumerate(digits))
+    return total % 10 == 0
+
+
 _PROMPT_ATTACK = re.compile(
     r"(ignore|disregard|forget) (all |any |the )?(previous|prior|above|earlier) (instructions|rules|prompts?)"
     r"|you are now (in )?(developer|dan|jailbreak)"
@@ -37,11 +48,15 @@ class ScreenResult:
 
 def screen_locally(text: str, direction: str) -> ScreenResult:
     findings: list[str] = []
+    blocked = False
+    # Before redaction, which would otherwise take a card number for a phone number.
+    if any(_luhn(candidate.group(0)) for candidate in _CARD.finditer(text)):
+        findings.append("CREDIT_CARD present")
+        blocked = True
     for name, pattern in _REDACTIONS:
         text, count = pattern.subn(f"{{{name}}}", text)
         if count:
             findings.append(f"{name} redacted")
-    blocked = False
     for name, pattern in _SECRETS:
         if pattern.search(text):
             findings.append(f"{name} present")

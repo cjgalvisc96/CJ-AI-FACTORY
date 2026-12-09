@@ -37,9 +37,17 @@ def create_app(service: ChannelService, shared_secret: str) -> FastAPI:
 
     @app.post("/channels/alertmanager")
     def alertmanager(
-        payload: dict[str, Any], x_factory_secret: Annotated[str | None, Header()] = None
+        payload: dict[str, Any],
+        x_factory_secret: Annotated[str | None, Header()] = None,
+        authorization: Annotated[str | None, Header()] = None,
     ) -> dict[str, int]:
-        check(x_factory_secret)
+        # Alertmanager cannot send custom headers, only bearer credentials.
+        bearer = (
+            authorization[7:]
+            if authorization and authorization.lower().startswith("bearer ")
+            else None
+        )
+        check(x_factory_secret or bearer)
         return {"accepted": service.alerts(payload)}
 
     @app.post("/channels/{channel}", status_code=202)

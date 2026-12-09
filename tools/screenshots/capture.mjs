@@ -1,0 +1,176 @@
+// Captures the documentation screenshots from the running local factory.
+// Usage: node capture.mjs [name-prefix ...]   (no arguments: everything)
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const env = process.env;
+const OUT = env.OUT ?? "../../docs/screenshots";
+const FACTORY = env.FACTORY_URL ?? "http://factory.cjf.localtest.me";
+const GITEA = env.GITEA_URL ?? "http://gitea.cjf.localtest.me";
+const ARGOCD = env.ARGOCD_URL ?? "http://argocd.cjf.localtest.me";
+const GRAFANA = env.GRAFANA_URL ?? "http://grafana.cjf.localtest.me";
+const DEMO = env.DEMO_URL ?? "http://demo-dev.cjf.localtest.me";
+const only = process.argv.slice(2);
+const wanted = (name) => only.length === 0 || only.some((prefix) => name.startsWith(prefix));
+mkdirSync(OUT, { recursive: true });
+
+const browser = await chromium.launch();
+const failures = [];
+
+async function session(viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1.5 });
+  return context.newPage();
+}
+
+async function shot(page, name, { fullPage = false, settle = 800 } = {}) {
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(settle);
+  await page.screenshot({ path: `${OUT}/${name}.png`, fullPage });
+  console.log(`captured ${name}`);
+}
+
+async function group(prefix, run) {
+  if (!wanted(prefix)) return;
+  try {
+    await run();
+  } catch (error) {
+    failures.push(`${prefix}: ${error.message.split("\n")[0]}`);
+    console.error(`FAILED ${prefix}: ${error.message.split("\n")[0]}`);
+  }
+}
+
+await group("gui", async () => {
+  const page = await session();
+  await page.goto(FACTORY);
+  await page.waitForSelector("input[type=email]");
+  await shot(page, "gui-login");
+  await page.fill("input[type=email]", env.FACTORY_EMAIL);
+  await page.fill("input[type=password]", env.FACTORY_PASSWORD);
+  await page.click("button[type=submit]");
+  await page.waitForSelector(".board");
+  await page.waitForSelector(".ticket");
+  await shot(page, "gui-pipeline");
+
+  await page.click("text=New use case");
+  await page.fill(".dialog input", "Export orders as CSV");
+  await page.fill(".dialog textarea", "Finance needs the order list as a file.\n- An Export button on the orders page\n- Columns: id, date, customer, total");
+  await shot(page, "gui-new-usecase");
+  await page.click(".dialog >> text=Cancel");
+
+  // Prefer the use case that travelled furthest: it has the richest timeline.
+  const detail = await page.evaluate(async () => {
+    const token = sessionStorage.getItem("factory.token");
+    const list = await (await fetch("/api/v1/usecases", { headers: { Authorization: `Bearer ${token}` } })).json();
+    const rank = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REJECTED", "FAILED", "RELEASING", "MONITORING"];
+    return list.sort((a, b) => rank.indexOf(b.status) - rank.indexOf(a.status))[0]?.id;
+  });
+  if (detail) {
+    await page.goto(`${FACTORY}/#/usecases/${detail}`);
+    await page.waitForSelector(".timeline li");
+    await shot(page, "gui-usecase", { fullPage: true });
+  }
+  for (const [route, name, selector] of [
+    ["/approvals", "gui-approvals", ".page"],
+    ["/environments", "gui-environments", ".card"],
+    ["/findings", "gui-findings", "table"],
+    ["/governance", "gui-governance", "table"],
+    ["/metrics", "gui-metrics", ".tiles"],
+  ]) {
+    await page.goto(`${FACTORY}/#${route}`);
+    await page.waitForSelector(selector);
+    if (name === "gui-governance") await page.locator("details summary").first().click().catch(() => {});
+    await shot(page, name, { fullPage: true, settle: 1500 });
+  }
+  await page.context().close();
+});
+
+await group("gitea", async () => {
+  const page = await session();
+  await page.goto(`${GITEA}/user/login`);
+  await page.fill("input[name=user_name]", env.GITEA_USER);
+  await page.fill("input[name=password]", env.GITEA_PASSWORD);
+  await Promise.all([page.waitForNavigation(), page.click("form button.primary, form button[type=submit]")]);
+  await page.goto(`${GITEA}/factory`);
+  await shot(page, "gitea-repos");
+
+  const basic = `Basic ${Buffer.from(`${env.GITEA_USER}:${env.GITEA_PASSWORD}`).toString("base64")}`;
+  const api = async (path) => (await page.request.get(`${GITEA}/api/v1${path}`, { headers: { Authorization: basic } })).json();
+  const pulls = await api("/repos/factory/demo-app/pulls?state=all&sort=recentupdate");
+  const pull = pulls.find((p) => p.merged) ?? pulls[0];
+  if (pull) {
+    await page.goto(pull.html_url);
+    await shot(page, "gitea-pull-request", { fullPage: true });
+    await page.goto(`${pull.html_url}/files`);
+    await shot(page, "gitea-pull-request-diff");
+  }
+  const issues = await api("/repos/factory/demo-app/issues?state=all&type=issues");
+  if (issues[0]) {
+    await page.goto(issues[0].html_url);
+    await shot(page, "gitea-issue", { fullPage: true });
+  }
+  await page.goto(`${GITEA}/factory/demo-app/actions`);
+  await shot(page, "gitea-actions");
+  const run = page.locator('a[href*="/actions/runs/"]').first();
+  if (await run.count()) {
+    await run.click();
+    await page.waitForTimeout(2500);
+    await shot(page, "gitea-actions-run");
+  }
+  await page.goto(`${GITEA}/factory/gitops-demo/commits/branch/main`);
+  await shot(page, "gitea-gitops-commits");
+  const releases = await api("/repos/factory/gitops-demo/pulls?state=all");
+  if (releases[0]) {
+    await page.goto(`${releases[0].html_url}/files`);
+    await shot(page, "gitea-release-pull-request");
+  }
+  await page.context().close();
+});
+
+await group("argocd", async () => {
+  const page = await session({ width: 1600, height: 1000 });
+  await page.goto(`${ARGOCD}/login`);
+  await page.fill("input.argo-field >> nth=0", env.ARGOCD_USER);
+  await page.fill("input[type=password]", env.ARGOCD_PASSWORD);
+  await page.click("button[type=submit]");
+  await page.waitForURL(/applications/);
+  await page.goto(`${ARGOCD}/applications?view=list`);
+  await page.waitForSelector(".applications-list, .argo-table-list");
+  await shot(page, "argocd-applications", { fullPage: true, settle: 2500 });
+  for (const [app, name] of [
+    ["demo-app-dev", "argocd-demo-app"],
+    ["factory-factory-dev", "argocd-factory"],
+    ["root-factory-dev", "argocd-root-factory"],
+  ]) {
+    await page.goto(`${ARGOCD}/applications/argocd/${app}?view=tree`);
+    await page.waitForSelector(".application-resource-tree, .application-details");
+    await shot(page, name, { settle: 3500 });
+  }
+  await page.goto(`${ARGOCD}/settings/clusters`);
+  await shot(page, "argocd-clusters", { settle: 2000 });
+  await page.context().close();
+});
+
+await group("grafana", async () => {
+  const page = await session();
+  await page.goto(`${GRAFANA}/login`);
+  await page.fill("input[name=user]", env.GRAFANA_USER);
+  await page.fill("input[name=password]", env.GRAFANA_PASSWORD);
+  await page.click("button[type=submit]");
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.goto(`${GRAFANA}/d/factory/cj-ai-factory?orgId=1&from=now-1h&to=now&kiosk`);
+  await shot(page, "grafana-dashboard", { settle: 5000 });
+  await page.context().close();
+});
+
+await group("demo", async () => {
+  const page = await session({ width: 1000, height: 640 });
+  await page.goto(DEMO);
+  await shot(page, "demo-app");
+  await page.context().close();
+});
+
+await browser.close();
+if (failures.length) {
+  console.error(`\n${failures.length} group(s) failed:\n  ${failures.join("\n  ")}`);
+  process.exit(1);
+}

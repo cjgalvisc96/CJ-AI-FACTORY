@@ -1,64 +1,31 @@
 # Admission guardrails for application clusters. Deployments come only through Argo CD, and
 # what Argo CD deploys must look like what the factory's CI produced.
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
 metadata:
-  name: require-image-digest
+  name: project-workloads
   annotations:
-    policies.kyverno.io/description: Workloads in project namespaces run images pinned by digest, never by tag.
+    policies.kyverno.io/description: >-
+      Pods in project namespaces run images pinned by digest, from the organisation's
+      registry, as non-root and without privilege escalation.
 spec:
-  validationFailureAction: Enforce
-  background: false
-  rules:
-    - name: digest-only
-      match:
-        any:
-          - resources: { kinds: [Pod], namespaces: ["demo-*"] }
-      validate:
-        message: "Images must be referenced by digest (image@sha256:...)."
-        pattern:
-          spec:
-            containers:
-              - image: "*@sha256:*"
----
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
-metadata:
-  name: restrict-registries
-  annotations:
-    policies.kyverno.io/description: Only images from the organisation's ECR registry may run in project namespaces.
-spec:
-  validationFailureAction: Enforce
-  background: false
-  rules:
-    - name: ecr-only
-      match:
-        any:
-          - resources: { kinds: [Pod], namespaces: ["demo-*"] }
-      validate:
-        message: "Images must come from the shared-tooling ECR registry."
-        pattern:
-          spec:
-            containers:
-              - image: "000000000000.dkr.ecr.us-east-1.amazonaws.com/*"
----
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
-metadata:
-  name: require-non-root
-spec:
-  validationFailureAction: Enforce
-  background: false
-  rules:
-    - name: non-root
-      match:
-        any:
-          - resources: { kinds: [Pod], namespaces: ["demo-*"] }
-      validate:
-        message: "Containers must not run as root or escalate privileges."
-        pattern:
-          spec:
-            containers:
-              - securityContext:
-                  runAsNonRoot: true
-                  allowPrivilegeEscalation: false
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: project-namespaces
+      expression: object.metadata.namespace.startsWith('demo-')
+  validations:
+    - expression: object.spec.containers.all(c, c.image.contains('@sha256:'))
+      message: Images must be referenced by digest (image@sha256:...), never by tag.
+    - expression: object.spec.containers.all(c, c.image.startsWith('000000000000.dkr.ecr.us-east-1.amazonaws.com/'))
+      message: Images must come from the shared-tooling ECR registry.
+    - expression: >-
+        object.spec.containers.all(c, has(c.securityContext)
+        && has(c.securityContext.runAsNonRoot) && c.securityContext.runAsNonRoot
+        && has(c.securityContext.allowPrivilegeEscalation) && !c.securityContext.allowPrivilegeEscalation)
+      message: Containers must run as non-root and must not allow privilege escalation.

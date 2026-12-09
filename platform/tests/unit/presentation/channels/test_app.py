@@ -132,3 +132,19 @@ class TestAlertmanager:
 
         assert response.json() == {"accepted": 0}
         assert events.events == []
+
+    def test_the_secret_is_accepted_as_a_bearer_token(self, client, events):
+        headers = {"Authorization": "Bearer s3cret"}
+
+        response = client.post("/channels/alertmanager", json=ALERTS, headers=headers)
+
+        assert (response.status_code, response.json()) == (200, {"accepted": 1})
+
+    @pytest.mark.parametrize("value", ["Bearer wrong", "Basic s3cret", "s3cret"])
+    def test_a_wrong_or_malformed_authorization_header_is_refused(self, client, events, value):
+        response = client.post(
+            "/channels/alertmanager", json=ALERTS, headers={"Authorization": value}
+        )
+
+        assert response.status_code == 403
+        assert events.events == []
