@@ -5,16 +5,16 @@ Commands assume `mise exec --` and, for `kubectl`, the kubeconfig of the cluster
 
 ## A use case is stuck
 
-1. Open it in the GUI. If it says *awaiting approval*, a gate is waiting; see Approvals.
+1. Open it in the GUI. If it says *needs a decision*, a gate is waiting; see Decide.
 2. Otherwise find the running stage and read the agent's log:
 
     ```bash
     kubectl -n factory-agents logs deploy/<agent> --tail=200 | grep <use-case-id>
     ```
 
-3. Check the agent's queue depth on the Metrics page. No pods and messages waiting means KEDA
+3. Check the agent's queue depth on the Insights page. No pods and messages waiting means KEDA
    has not scaled: `kubectl -n factory-agents get scaledobject`.
-4. To unblock it by hand, send it back or stop it from the Feedback box. This interrupts the
+4. To unblock it by hand, send it back or stop it from **Steer it**. This interrupts the
    running task; the workflow resumes at the stage you choose.
 
 ## A message is in a dead-letter queue
@@ -39,14 +39,14 @@ with `aws sqs start-message-move-task`. Handlers are idempotent, so redriving is
 
 ## Stop everything
 
-GUI → Autonomy & policy → engage the kill switch, or:
+GUI → Policy → engage the kill switch, or:
 
 ```bash
 factory kill-switch on
 ```
 
 Every gate now answers `DISABLED`. Release it the same way. To stop one use case only, use
-*Stop this use case* on its page.
+*Stop this request* on its page.
 
 ## Argo CD shows an application out of sync
 

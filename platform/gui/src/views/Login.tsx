@@ -19,11 +19,15 @@ export function Login({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="login">
-      <form onSubmit={submit} className="card">
+      <form onSubmit={submit}>
         <div className="brand">
-          <span className="logo">CJ</span>
+          <span className="mark">
+            <span />
+            <span />
+            <span />
+          </span>
           <div>
-            <b>AI Factory</b>
+            <b>CJ AI Factory</b>
             <small>Sign in with your factory account</small>
           </div>
         </div>

@@ -7,7 +7,7 @@
 | Metrics | API (`factory_api_requests_total`, `factory_api_request_seconds`), workers (`factory_worker_messages_total`), KEDA, kube-state-metrics | Prometheus in the factory cluster |
 | Traces | API and workers through OpenTelemetry | the OpenTelemetry collector |
 | Logs | JSON lines on stdout | the cluster's log pipeline; CloudWatch log groups with retention on AWS |
-| Business metrics | token usage and stage durations | Aurora, shown on the GUI's Metrics page |
+| Business metrics | token usage and stage durations | Aurora, shown on the GUI's Insights page |
 | Audit | every model exchange | S3 with object lock |
 
 ## Dashboards
@@ -18,9 +18,9 @@ namespace.
 
 ![Grafana dashboard](../screenshots/grafana-dashboard.png)
 
-The GUI's Metrics page shows the delivery KPIs.
+The GUI's Insights page shows the delivery KPIs.
 
-![Metrics page](../screenshots/gui-metrics.png)
+![Insights page](../screenshots/gui-insights.png)
 
 ## Alerts close the loop
 
@@ -44,9 +44,9 @@ curl -X POST http://channels.cjf.localtest.me/channels/alertmanager \
 
 | Question | Place |
 |----------|-------|
-| where is this use case and why | GUI, use case page: runs, gates, timeline |
+| where is this use case and why | GUI, Work: the request's track, gates and history |
 | what did the workflow do | Step Functions execution named after the use case id |
 | what did an agent do | logs of `deploy/<agent>` in `factory-agents`, filtered by `useCaseId` |
 | what did the model see and say | audit bucket, prefix of the agent |
-| is a queue stuck | Metrics page (queue depth) or the dead-letter queue alarm |
+| is a queue stuck | Insights page (queue depth) or the dead-letter queue alarm |
 | why did a release stop | the stage run summary, then the Rollout and its AnalysisRun in the application cluster |

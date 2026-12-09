@@ -1,6 +1,7 @@
 # A use case, end to end
 
-This is a record of one use case run on the local factory, with the screenshots taken from it.
+This is a record of use cases run on the local factory by `task e2e`, with screenshots taken
+from it.
 The request was *"Show the release version in the page footer"* for the pilot project
 `demo-app`.
 
@@ -12,12 +13,12 @@ The request was *"Show the release version in the page footer"* for the pilot pr
 
 ## 1. Request
 
-A signed-in user presses **New use case** in the GUI. The API does not create anything itself:
+A signed-in user presses **New request** in the GUI. The API does not create anything itself:
 it publishes a `usecase.requested` event. An EventBridge rule delivers it to the intake queue,
 and the workflow starter creates the use case record and starts one Step Functions execution
 named after the use case id.
 
-![New use case dialog](../screenshots/gui-new-usecase.png)
+![New request dialog](../screenshots/gui-new-request.png)
 
 ## 2. Intake
 
@@ -69,7 +70,7 @@ For each target environment, in order, the workflow asks the gate and then the a
 | dev | `AUTO` | digest committed to `envs/dev/values.yaml`; Argo CD synced; canary analysis passed; smoke test passed |
 | test | `AUTO` | same digest, same steps |
 | staging | `NOTIFY` | same digest, owners notified |
-| prod | `APPROVAL` | the gate is waiting for a person in the approvals inbox |
+| prod | `APPROVAL` | waited for a person; after approval, a release pull request in `gitops-demo`; merged, then the same digest |
 
 The release agent only writes to Git. Argo CD applies the change and Argo Rollouts decides
 whether the new version survives.
@@ -80,26 +81,22 @@ whether the new version survives.
 
 ## 7. Approval
 
-The prod gate appears in the approvals inbox of everyone whose groups may decide it.
+The prod gate appears under **Decide** for everyone whose groups may decide it.
 
-![Approvals inbox](../screenshots/gui-approvals.png)
+![Decide](../screenshots/gui-approvals.png)
 
 Approving answers the waiting workflow task. Because prod is an `APPROVAL` environment, the
 agent then opens a pull request on the GitOps repository instead of committing: the review in
 the Git host is the second gate.
 
-!!! note "Not exercised in this run"
-    The prod gate was left waiting, so the screenshots show the use case in **Release** with
-    dev, test and staging done. The steps after approval are covered by unit tests only.
-
 ## 8. Monitoring
 
 Once the last environment is healthy the workflow publishes `usecase.monitoring` and the use
-case moves to the **Monitoring** column. Each release is recorded in the deployment ledger,
-which is what the Environments page shows and what ops triage uses to tie an alert to the
+case becomes **Live**. Each release is recorded in the deployment ledger,
+which is what the Running page shows and what ops triage uses to tie an alert to the
 build that is running.
 
-![Use case detail with stage runs and timeline](../screenshots/gui-usecase.png)
+![The request with its track](../screenshots/gui-request.png)
 
 ![What runs where](../screenshots/gui-environments.png)
 
@@ -112,4 +109,4 @@ event) reaches the ops triage agent. It deduplicates, classifies, correlates the
 the running deployment, and for actionable findings publishes `finding.detected`, which enters
 intake as a new use case.
 
-![Findings](../screenshots/gui-findings.png)
+![Signals](../screenshots/gui-findings.png)

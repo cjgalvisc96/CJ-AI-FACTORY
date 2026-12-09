@@ -1,11 +1,11 @@
 import { api } from "../api";
 import { ago, shortDigest, usePolled } from "../hooks";
-import { Badge, Card, Empty, Page, Problem } from "../ui";
+import { Chip, Card, Empty, Page, Problem } from "../ui";
 
 export function Findings() {
   const { data, error } = usePolled(api.findings, [], 6000);
   return (
-    <Page title="Findings" subtitle="Operational and security signals, triaged and fed back into intake">
+    <Page title="Signals" subtitle="Operational and security signals, triaged and fed back into intake">
       <Problem message={error} />
       <Card>
         <table>
@@ -24,7 +24,7 @@ export function Findings() {
             {data?.map((f) => (
               <tr key={f.id}>
                 <td>
-                  <Badge value={f.severity} />
+                  <Chip value={f.severity} />
                 </td>
                 <td>
                   <b>{f.title}</b>

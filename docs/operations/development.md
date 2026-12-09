@@ -23,7 +23,8 @@ task check
 | GUI | `check:gui` | TypeScript strict, Vite build |
 | Infrastructure | `check:infra` | `tofu fmt`, `terragrunt hcl fmt`, `helm lint` |
 
-`task fmt` fixes what can be fixed automatically. `task test:integration` runs the adapter
+`task e2e` drives one request from submission to production on the running local factory and
+checks each guarantee on the way. `task fmt` fixes what can be fixed automatically. `task test:integration` runs the adapter
 tests against the running emulator.
 
 ## Rules of the road
@@ -60,3 +61,10 @@ Screenshots are taken by Playwright (`tools/screenshots/capture.mjs`). The scrip
 the GUI, Gitea, Argo CD and Grafana with credentials read from the emulator's Secrets Manager
 and writes PNGs to `docs/screenshots/`. Pass a prefix to capture one group:
 `scripts/screenshots.sh gui`.
+
+Without a running factory, the GUI alone can be captured from fixture data:
+
+```bash
+(cd platform/gui && npx vite --port 5199) &
+FIXTURES=1 FACTORY_URL=http://localhost:5199 scripts/screenshots.sh
+```

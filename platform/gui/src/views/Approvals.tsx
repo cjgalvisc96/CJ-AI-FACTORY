@@ -1,12 +1,12 @@
 import { api } from "../api";
 import { ago, usePolled } from "../hooks";
-import { Badge, Card, Empty, Page, Problem } from "../ui";
+import { Chip, Card, Empty, Page, Problem } from "../ui";
 import { GateDecision } from "./UseCaseDetail";
 
 export function Approvals() {
   const { data, error, refresh } = usePolled(api.approvals);
   return (
-    <Page title="Approvals" subtitle="Gates the autonomy policy reserved for a human">
+    <Page title="Decide" subtitle="Gates that policy reserved for a person">
       <Problem message={error} />
       {data?.length === 0 && <Empty>Nothing is waiting for you.</Empty>}
       {data?.map((gate) => (
@@ -14,7 +14,7 @@ export function Approvals() {
           key={gate.id}
           title={
             <>
-              <a href={`#/usecases/${gate.useCaseId}`}>{gate.title}</a> <Badge value={`${gate.stage} → ${gate.environment}`} tone="info" />
+              <a href={`#/usecases/${gate.useCaseId}`}>{gate.title}</a> <Chip value={`${gate.stage} → ${gate.environment}`} tone="info" />
             </>
           }
           action={<span className="muted">{ago(gate.createdAt)}</span>}
@@ -24,7 +24,7 @@ export function Approvals() {
             {Object.entries(gate.context)
               .filter(([, value]) => value === true)
               .map(([key]) => (
-                <Badge key={key} value={key.replace(/_/g, " ")} tone="warn" />
+                <Chip key={key} value={key.replace(/([A-Z])/g, " $1").toLowerCase()} tone="warn" />
               ))}
           </div>
           {gate.canDecide ? <GateDecision gate={gate} onDone={() => void refresh()} /> : <p className="muted">Your groups may not decide this gate.</p>}

@@ -5,14 +5,18 @@ Captured with Playwright from the running local factory (`task docs:screenshots`
 ## Factory GUI
 
 ![Sign in](screenshots/gui-login.png)
-![Pipeline](screenshots/gui-pipeline.png)
-![New use case](screenshots/gui-new-usecase.png)
-![Use case](screenshots/gui-usecase.png)
-![Approvals](screenshots/gui-approvals.png)
-![Environments](screenshots/gui-environments.png)
-![Findings](screenshots/gui-findings.png)
-![Autonomy and policy](screenshots/gui-governance.png)
-![Metrics](screenshots/gui-metrics.png)
+![Work](screenshots/gui-work.png)
+![New request](screenshots/gui-new-request.png)
+![A request that reached production](screenshots/gui-request.png)
+![A request held at a gate](screenshots/gui-request-gate.png)
+![A finished step](screenshots/gui-request-step.png)
+![Full history](screenshots/gui-request-history.png)
+![Dark theme](screenshots/gui-work-dark.png)
+![Decide](screenshots/gui-approvals.png)
+![Running](screenshots/gui-environments.png)
+![Signals](screenshots/gui-findings.png)
+![Policy](screenshots/gui-governance.png)
+![Insights](screenshots/gui-insights.png)
 
 ## Gitea
 

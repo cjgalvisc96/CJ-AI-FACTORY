@@ -137,6 +137,10 @@ tasks:
     env: { AWS_ENDPOINT_URL: "http://localhost:4566", AWS_DEFAULT_REGION: us-east-1 }
     cmds: [uv run pytest tests/integration -m integration]
 
+  e2e:
+    desc: Drive one request from submission to production on the running local factory
+    cmds: [./scripts/e2e.sh]
+
   # --- documentation ---------------------------------------------------------------------
   docs:serve:
     desc: Serve the documentation at http://127.0.0.1:8000

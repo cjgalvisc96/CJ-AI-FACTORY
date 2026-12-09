@@ -8,7 +8,7 @@ Bedrock for models, Argo CD for delivery. The whole thing also runs on a laptop 
 [Floci](https://github.com/floci-io/floci), an AWS emulator that starts real Kubernetes clusters
 for EKS. This documentation describes what is in the repository and what was observed running.
 
-![The pipeline board](screenshots/gui-pipeline.png)
+![The Work view](screenshots/gui-work.png)
 
 ## What it does
 

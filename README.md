@@ -7,7 +7,7 @@ It is designed for AWS (EKS, Step Functions, Bedrock, Argo CD) and runs end to e
 against [Floci](https://github.com/floci-io/floci), an AWS emulator that starts real Kubernetes
 clusters for EKS. No AWS account is needed.
 
-![The pipeline board](docs/screenshots/gui-pipeline.png)
+![The Work view](docs/screenshots/gui-work.png)
 
 ## How it works
 
@@ -48,15 +48,15 @@ Then open:
 | Grafana | <http://grafana.cjf.localtest.me> |
 | Demo app | <http://demo-dev.cjf.localtest.me> |
 
-Press **New use case**, describe a small change to the demo app, and watch it move.
+Press **New request**, describe a small change to the demo app, and watch it move.
 `mise exec -- task down` removes everything. Details: [Getting started](docs/getting-started.md).
 
 ## What you get
 
 | | |
 |---|---|
-| ![Use case detail](docs/screenshots/gui-usecase.png) | ![Approvals](docs/screenshots/gui-approvals.png) |
-| A use case: stage runs, gates, timeline, feedback | Gates reserved for a person |
+| ![A request](docs/screenshots/gui-request.png) | ![Decide](docs/screenshots/gui-approvals.png) |
+| A request: its track, the step that needs you, history | Gates reserved for a person |
 | ![Autonomy and policy](docs/screenshots/gui-governance.png) | ![Argo CD](docs/screenshots/argocd-applications.png) |
 | The autonomy matrix and its Cedar policies | Four clusters delivered by one Argo CD |
 
@@ -82,6 +82,7 @@ task check              # the full quality gate: ruff, pyright, vulture, import-
 task test:unit          # unit and architecture tests
 task images             # rebuild and roll out the platform
 task infra:apply DIR=factory-dev
+task e2e                # one request from submission to production, every guarantee checked
 task docs:serve         # documentation at http://127.0.0.1:8000
 task docs:screenshots   # re-capture the screenshots with Playwright
 ```
@@ -105,8 +106,9 @@ task docs:screenshots   # re-capture the screenshots with Playwright
 ## Status
 
 The local factory has been run end to end: request, ticket, spec, sandbox, pull request, CI,
-verification, merge, signed image, and promotion of one digest through dev, test and staging,
-up to the prod approval gate; alerts come back in as findings and new use cases.
+verification, merge, signed image, promotion of one digest through dev, test and staging, a
+human approval and a release pull request for prod; alerts come back in as findings and new
+use cases. `task e2e` repeats all of it and checks each guarantee on the way.
 
 Limits you should know before relying on it:
 
@@ -114,8 +116,8 @@ Limits you should know before relying on it:
   fallbacks and the sandbox's code change is a placeholder. A real model can be plugged in
   through an opt-in proxy ([Getting started](docs/getting-started.md#using-a-real-model)).
 - **Never applied to real AWS accounts.** `factory-prod` is defined and not applied.
-- Release to prod after approval, rollback, and the kill switch are unit-tested but were not
-  exercised on the running factory. Evals, an end-to-end script, CI for this repository and
-  signature verification at admission are not built yet.
+- Rollback of an unhealthy release and the retry on red CI are unit-tested but were not
+  provoked on the running factory. Evals, CI for this repository and signature verification
+  at admission are not built yet.
 
 The full list is in [Plan coverage](docs/plan-coverage.md).

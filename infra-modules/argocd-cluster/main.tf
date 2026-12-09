@@ -107,6 +107,8 @@ resource "helm_release" "root" {
           automated   = { prune = true, selfHeal = true }
           syncOptions = ["CreateNamespace=true"]
         }
+        # Argo CD adds its own finalizers to child applications whose charts have delete hooks.
+        ignoreDifferences = [{ group = "argoproj.io", kind = "Application", jsonPointers = ["/metadata/finalizers"] }]
       }
     }
   })]

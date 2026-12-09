@@ -50,7 +50,7 @@ Statuses:
 | Retry on red CI, up to three attempts | Done | unit-tested; not provoked on the running factory |
 | Verification under a separate identity | Done | |
 | Release by GitOps, canary analysis, smoke test | Done | dev, test and staging observed with one digest |
-| Release to prod behind approval and a pull request | Defined | the gate was reached and left waiting; the path after approval is unit-tested only |
+| Release to prod behind approval and a pull request | Done | approval, release pull request, merge, same digest live in prod |
 | Rollback on unhealthy rollout | Defined | unit-tested; not provoked on the running factory |
 | Ops triage from alerts | Done | through the Alertmanager endpoint |
 | Ops triage from GuardDuty, Inspector, Security Hub, Config | Defined | rule and handler exist; the emulator emits no such events |
@@ -63,10 +63,10 @@ Statuses:
 | Gate after every stage, four autonomy modes | Done | |
 | Risk flags that only raise scrutiny | Done | |
 | Feedback at any stage, interrupt, send back, stop | Done | reject path observed on the running factory |
-| Kill switch | Defined | unit-tested; not engaged on the running factory |
-| GUI: pipeline, detail, approvals, environments, findings, policy, metrics | Done | |
+| Kill switch | Done | |
+| GUI: work list and request detail, decisions, environments, signals, policy, insights | Done | screenshots are from the running factory |
 | Chat, mail and webhook channels | Defined | payload parsing is unit-tested; no real Slack, Teams, SES or WhatsApp is connected |
-| CLI and SDK | Defined | unit-tested; the running factory was driven through the GUI and the API |
+| CLI and SDK | Done | `factory list` is part of the end-to-end run; other commands are unit-tested |
 
 ## Delivery and supply chain
 
@@ -75,7 +75,7 @@ Statuses:
 | CI: test, scan, build, SBOM, sign, digest status | Done | |
 | One digest promoted through environments | Done | |
 | Argo Rollouts canary with analysis | Done | |
-| Admission policy: digest, registry, non-root | Done | Kyverno `ValidatingPolicy` |
+| Admission policy: digest, registry, non-root | Done | Kyverno `ValidatingPolicy`; a denied pod is part of the end-to-end run |
 | Signature verification at admission | Missing | images are signed; no policy verifies the signature yet |
 | CI for the platform and infrastructure repositories | Missing | `task check` runs locally only |
 
@@ -85,10 +85,10 @@ Statuses:
 |------|--------|-------|
 | Prometheus, Grafana dashboard, OpenTelemetry collector | Done | |
 | Alerts into the factory | Done | by posting to the endpoint; no Prometheus alert rules for the demo app are shipped |
-| KPIs on the Metrics page | Done | |
+| KPIs on the Insights page | Done | |
 | Quality gate with coverage ≥ 97 % | Done | |
 | Evals with golden tickets | Missing | `platform/evals` does not exist; they need a real model |
-| End-to-end script (`scripts/e2e.sh`) | Missing | the walkthrough was driven by hand |
+| End-to-end script (`scripts/e2e.sh`) | Done | `task e2e`: 43 checks from sign-in to production |
 | Cost estimates | Missing | choices follow the plan's cost rules; no tool-based estimate was run |
 
 ## Emulator differences worth knowing

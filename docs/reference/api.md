@@ -48,4 +48,7 @@ curl -s $B/approvals/<gateId>/decision -H "Authorization: Bearer $T" \
 | 403 | policy does not allow this caller |
 | 404 | unknown use case, gate or policy |
 | 409 | the gate was already decided, or the use case is closed |
-| 422 | invalid input, unknown environment, or text blocked by the guardrail |
+| 422 | invalid input or unknown environment |
+
+Text that trips the input guardrail is not refused here: intake flags it and policy holds the use
+case for a person. The channel adapters, which face the outside world, do refuse it with `422`.

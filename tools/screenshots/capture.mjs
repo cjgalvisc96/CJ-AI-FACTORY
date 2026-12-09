@@ -2,6 +2,7 @@
 // Usage: node capture.mjs [name-prefix ...]   (no arguments: everything)
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { mock } from "./fixtures.mjs";
 
 const env = process.env;
 const OUT = env.OUT ?? "../../docs/screenshots";
@@ -19,6 +20,8 @@ const failures = [];
 
 async function session(viewport = { width: 1440, height: 900 }) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1.5 });
+  // FIXTURES=1 previews the GUI from recorded-shape data when no factory is running.
+  if (env.FIXTURES) await mock(context);
   return context.newPage();
 }
 
@@ -47,34 +50,49 @@ await group("gui", async () => {
   await page.fill("input[type=email]", env.FACTORY_EMAIL);
   await page.fill("input[type=password]", env.FACTORY_PASSWORD);
   await page.click("button[type=submit]");
-  await page.waitForSelector(".board");
-  await page.waitForSelector(".ticket");
-  await shot(page, "gui-pipeline");
+  await page.waitForSelector(".worklist .item");
+  await page.waitForSelector(".track");
+  await shot(page, "gui-work");
 
-  await page.click("text=New use case");
-  await page.fill(".dialog input", "Export orders as CSV");
-  await page.fill(".dialog textarea", "Finance needs the order list as a file.\n- An Export button on the orders page\n- Columns: id, date, customer, total");
-  await shot(page, "gui-new-usecase");
+  await page.click("text=New request");
+  await page.click(".examples button >> nth=1");
+  await shot(page, "gui-new-request");
   await page.click(".dialog >> text=Cancel");
 
-  // Prefer the use case that travelled furthest: it has the richest timeline.
-  const detail = await page.evaluate(async () => {
+  // The request that travelled furthest has the richest pipeline; one that waits shows a decision.
+  const [detail, waiting] = await page.evaluate(async () => {
     const token = sessionStorage.getItem("factory.token");
     const list = await (await fetch("/api/v1/usecases", { headers: { Authorization: `Bearer ${token}` } })).json();
     const rank = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REJECTED", "FAILED", "RELEASING", "MONITORING"];
-    return list.sort((a, b) => rank.indexOf(b.status) - rank.indexOf(a.status))[0]?.id;
+    const open = (u) => u.waitingForApproval && !["REJECTED", "FAILED", "MONITORING"].includes(u.status);
+    return [list.sort((a, b) => rank.indexOf(b.status) - rank.indexOf(a.status))[0]?.id, list.find(open)?.id];
   });
+  if (waiting) {
+    await page.goto(`${FACTORY}/#/usecases/${waiting}`);
+    await page.waitForSelector(".callout");
+    await shot(page, "gui-request-gate");
+  }
   if (detail) {
     await page.goto(`${FACTORY}/#/usecases/${detail}`);
-    await page.waitForSelector(".timeline li");
-    await shot(page, "gui-usecase", { fullPage: true });
+    await page.waitForSelector(".track .station");
+    await shot(page, "gui-request");
+    await page.click(".track .station >> nth=2");
+    await page.locator(".panel details summary").click().catch(() => {});
+    await shot(page, "gui-request-step");
+    await page.locator("details.history summary").click();
+    await page.locator("details.history").scrollIntoViewIfNeeded();
+    await shot(page, "gui-request-history");
+    await page.click(".rail-foot button >> nth=0");
+    await page.goto(`${FACTORY}/#/usecases/${detail}`);
+    await shot(page, "gui-work-dark");
+    await page.click(".rail-foot button >> nth=0");
   }
   for (const [route, name, selector] of [
     ["/approvals", "gui-approvals", ".page"],
     ["/environments", "gui-environments", ".card"],
     ["/findings", "gui-findings", "table"],
     ["/governance", "gui-governance", "table"],
-    ["/metrics", "gui-metrics", ".tiles"],
+    ["/insights", "gui-insights", ".tiles"],
   ]) {
     await page.goto(`${FACTORY}/#${route}`);
     await page.waitForSelector(selector);

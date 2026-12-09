@@ -5,7 +5,7 @@ import { Card, Empty, Page, Problem } from "../ui";
 export function Environments() {
   const { data, error } = usePolled(api.environments, [], 6000);
   return (
-    <Page title="Environments" subtitle="What runs where: one image digest promoted through every environment">
+    <Page title="Running" subtitle="What runs where: one image digest promoted through every environment">
       <Problem message={error} />
       <div className="grid four">
         {data?.map((e) => (

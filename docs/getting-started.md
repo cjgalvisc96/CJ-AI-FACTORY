@@ -63,7 +63,7 @@ aws secretsmanager get-secret-value --secret-id shared/argocd/admin --query Secr
 
 ## Try it
 
-Sign in to the GUI, press **New use case**, describe a small change to the demo app and submit.
+Sign in to the GUI, press **New request**, describe a small change to the demo app and submit.
 [A use case, end to end](guide/walkthrough.md) explains what you will see.
 
 ## Using a real model

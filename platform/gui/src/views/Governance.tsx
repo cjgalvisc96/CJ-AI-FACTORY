@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, type Me, type Policy } from "../api";
 import { usePolled } from "../hooks";
-import { Badge, Card, Page, Problem } from "../ui";
+import { Chip, Card, Page, Problem } from "../ui";
 
 function PolicyEditor({ policy, editable, onSaved }: { policy: Policy; editable: boolean; onSaved: () => void }) {
   const [statement, setStatement] = useState(policy.statement);
@@ -21,7 +21,7 @@ function PolicyEditor({ policy, editable, onSaved }: { policy: Policy; editable:
   return (
     <details>
       <summary>
-        {policy.description || policy.id} {dirty && <Badge value="edited" tone="warn" />}
+        {policy.description || policy.id} {dirty && <Chip value="edited" tone="warn" />}
       </summary>
       <textarea className="code" rows={Math.min(18, statement.split("\n").length + 1)} value={statement} readOnly={!editable} onChange={(e) => setStatement(e.target.value)} spellCheck={false} />
       {editable && (
@@ -55,7 +55,7 @@ export function Governance({ me }: { me: Me }) {
   };
 
   return (
-    <Page title="Autonomy & policy" subtitle="Who decides what: evaluated by Amazon Verified Permissions (Cedar) at every gate">
+    <Page title="Policy" subtitle="Who decides what: evaluated by Amazon Verified Permissions (Cedar) at every gate">
       <Problem message={autonomy.error ?? policies.error ?? problem} />
       <div className="grid two">
         <Card
@@ -83,7 +83,7 @@ export function Governance({ me }: { me: Me }) {
                   <td>{cell.stage}</td>
                   <td>{cell.environment}</td>
                   <td>
-                    <Badge value={cell.mode} />
+                    <Chip value={cell.mode} />
                   </td>
                 </tr>
               ))}
