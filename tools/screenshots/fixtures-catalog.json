@@ -30,7 +30,9 @@
           ]
         }
       ],
-      "inboundUrl": "http://channels.cjf.localtest.me/channels/slack"
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/slack",
+      "monitorUrl": "http://channels.cjf.localtest.me/channels/slack/messages",
+      "recordingsUrl": "http://channels.cjf.localtest.me/channels/slack/recordings"
     },
     {
       "key": "msteams",
@@ -62,7 +64,9 @@
           ]
         }
       ],
-      "inboundUrl": "http://channels.cjf.localtest.me/channels/teams"
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/teams",
+      "monitorUrl": "http://channels.cjf.localtest.me/channels/teams/messages",
+      "recordingsUrl": "http://channels.cjf.localtest.me/channels/teams/recordings"
     },
     {
       "key": "outlook",
@@ -134,7 +138,9 @@
           ]
         }
       ],
-      "inboundUrl": "http://channels.cjf.localtest.me/channels/email"
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/email",
+      "monitorUrl": "http://channels.cjf.localtest.me/channels/email/messages",
+      "recordingsUrl": "http://channels.cjf.localtest.me/channels/email/recordings"
     },
     {
       "key": "jira",
@@ -228,7 +234,9 @@
           ]
         }
       ],
-      "inboundUrl": ""
+      "inboundUrl": "",
+      "monitorUrl": "",
+      "recordingsUrl": ""
     },
     {
       "key": "trello",
@@ -284,7 +292,9 @@
           ]
         }
       ],
-      "inboundUrl": ""
+      "inboundUrl": "",
+      "monitorUrl": "",
+      "recordingsUrl": ""
     },
     {
       "key": "github",
@@ -362,7 +372,9 @@
           ]
         }
       ],
-      "inboundUrl": ""
+      "inboundUrl": "",
+      "monitorUrl": "",
+      "recordingsUrl": ""
     },
     {
       "key": "gitlab",
@@ -440,7 +452,9 @@
           ]
         }
       ],
-      "inboundUrl": ""
+      "inboundUrl": "",
+      "monitorUrl": "",
+      "recordingsUrl": ""
     },
     {
       "key": "aws",
@@ -480,7 +494,9 @@
           ]
         }
       ],
-      "inboundUrl": ""
+      "inboundUrl": "",
+      "monitorUrl": "",
+      "recordingsUrl": ""
     },
     {
       "key": "webhook",
@@ -520,7 +536,9 @@
           ]
         }
       ],
-      "inboundUrl": "http://channels.cjf.localtest.me/channels/webhook"
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/webhook",
+      "monitorUrl": "http://channels.cjf.localtest.me/channels/webhook/messages",
+      "recordingsUrl": "http://channels.cjf.localtest.me/channels/webhook/recordings"
     }
   ],
   "triggers": {
@@ -564,11 +582,20 @@
       {
         "key": "finding.detected",
         "label": "An alert or finding opened a request"
+      },
+      {
+        "key": "message.received",
+        "label": "A message arrives in a monitored channel"
+      },
+      {
+        "key": "recording.received",
+        "label": "A call recording is transcribed"
       }
     ],
     "conditions": [
       "stage",
-      "environment"
+      "environment",
+      "channel"
     ]
   }
 }
