@@ -81,9 +81,10 @@ whether the new version survives.
 
 ## 7. Approval
 
-The prod gate appears under **Decide** for everyone whose groups may decide it.
+The request shows under **Needs a decision** in Work for everyone, and the gate can be
+decided by those whose groups policy allows.
 
-![Decide](../screenshots/gui-approvals.png)
+![Needs a decision](../screenshots/gui-work-decide.png)
 
 Approving answers the waiting workflow task. Because prod is an `APPROVAL` environment, the
 agent then opens a pull request on the GitOps repository instead of committing: the review in
@@ -93,12 +94,12 @@ the Git host is the second gate.
 
 Once the last environment is healthy the workflow publishes `usecase.monitoring` and the use
 case becomes **Live**. Each release is recorded in the deployment ledger,
-which is what the Running page shows and what ops triage uses to tie an alert to the
+which is what the Running filter shows and what ops triage uses to tie an alert to the
 build that is running.
 
 ![The request with its track](../screenshots/gui-request.png)
 
-![What runs where](../screenshots/gui-environments.png)
+![What runs where](../screenshots/gui-running.png)
 
 ![The released demo app](../screenshots/demo-app.png)
 

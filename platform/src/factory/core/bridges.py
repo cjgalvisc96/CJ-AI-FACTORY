@@ -6,6 +6,7 @@ from typing import Any
 from factory.contexts.agents.domain.model import Outcome, WorkItem
 from factory.contexts.governance.domain.ports import UseCaseFacts
 from factory.contexts.shared.application.ports import Metrics
+from factory.contexts.shared.domain.errors import NotFoundError
 from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.application.service import UseCaseService
 from factory.contexts.usecases.domain.model import RunStatus, StageRun
@@ -97,3 +98,16 @@ class AgentJournal:
         if handle.ended_at:
             seconds = (handle.ended_at - handle.started_at).total_seconds()
             self._metrics.record_stage(handle.use_case_id, handle.stage, outcome, seconds)
+
+
+class RequestTitles:
+    """integrations -> usecases"""
+
+    def __init__(self, use_cases: UseCaseService) -> None:
+        self._use_cases = use_cases
+
+    def title(self, use_case_id: str) -> str:
+        try:
+            return self._use_cases.get(use_case_id).title
+        except NotFoundError:
+            return ""

@@ -92,6 +92,7 @@ platform/src/factory/
     governance/   autonomy modes, gates, approvals, feedback, kill switch, policy editing
     agents/       intake, spec, coding controller, verification, release, ops triage
     channels/     chat, mail, webhook and alert payloads normalised into events
+    integrations/ connections to other systems and the workflows that run over them
   core/           composition root, cross-context bridges, settings, identity
   presentation/   api, workers, channels, cli
   sandbox/        the sandbox pod's program

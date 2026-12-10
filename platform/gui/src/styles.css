@@ -28,7 +28,7 @@ code, pre, .code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monosp
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Shell: an icon rail, not a menu bar. */
-.shell { display: grid; grid-template-columns: 76px minmax(0, 1fr); min-height: 100vh; }
+.shell { display: grid; grid-template-columns: 88px minmax(0, 1fr); min-height: 100vh; }
 .rail { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 16px 0 14px; border-right: 1px solid var(--line); background: var(--panel); }
 .mark { display: grid; gap: 3px; width: 34px; height: 34px; padding: 7px; border-radius: 10px; background: var(--accent); }
 .mark span { background: var(--accent-ink); border-radius: 2px; }
@@ -201,3 +201,37 @@ summary { cursor: pointer; font-weight: 600; }
   .back { display: inline-block; }
   .detail, .page { padding: 20px 18px 50px; }
 }
+
+/* Integrations and workflows */
+h2.section { margin: 22px 0 10px; color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.grid.cards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.grid.envs { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-top: 18px; }
+.grid.cards .card { margin: 0; }
+.kind-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 13px; letter-spacing: .02em; }
+.connection > header { justify-content: flex-start; }
+.connection > header > div { flex: 1; min-width: 0; }
+.connection dl { margin: 0; display: grid; gap: 6px; }
+.connection dt { color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.connection dd { margin: 0; overflow-wrap: anywhere; }
+.connection p { margin: 10px 0 0; overflow-wrap: anywhere; }
+.kind { display: flex; gap: 12px; align-items: flex-start; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel); height: 100%; }
+.kind > span:nth-child(2) { flex: 1; min-width: 0; display: grid; gap: 6px; white-space: normal; }
+.kind small { color: var(--muted); font-weight: 400; }
+.kind:hover:not(:disabled) { border-color: var(--accent); }
+.kind:disabled { opacity: 1; cursor: default; }
+.dialog { max-height: 92vh; overflow-y: auto; }
+.dialog.wide { width: 760px; }
+.fields { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.fields label { flex: 1; min-width: 150px; margin: 8px 0; }
+.fields .ghost { margin-bottom: 10px; }
+.dialog select { width: 100%; }
+label select { margin-top: 4px; font-weight: 400; }
+fieldset { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; padding: 4px 14px 8px; }
+legend { padding: 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.workflow.off .pipeline { opacity: .55; }
+.pipeline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--muted); }
+.node { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--sunk); color: var(--ink); }
+.node > span, .node.when { display: grid; }
+.node.when { border-style: dashed; background: none; }
+.node small { color: var(--muted); font-size: 11.5px; }
+.bad-text { color: var(--bad); }

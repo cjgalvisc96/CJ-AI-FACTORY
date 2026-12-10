@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // Recorded-shape data for previewing the GUI without a running factory (FIXTURES=1).
 // It mirrors a real local run: one request promoted to staging and waiting at the prod gate.
 const now = Date.now();
@@ -53,7 +54,26 @@ const detail = {
 };
 
 const deployment = (minutes) => ({ digest: DIGEST, useCaseId: useCases[0].id, commit: "4c1e9aa", at: at(minutes) });
+const { catalog, triggers } = JSON.parse(readFileSync(new URL("./fixtures-catalog.json", import.meta.url), "utf8"));
+const connection = (id, kind, name, settings, lastStatus, minutes) => ({ id, kind, name, settings, enabled: true, createdBy: "admin@factory.local", createdAt: at(300), lastStatus, lastCheckedAt: minutes ? at(minutes) : null });
+const text = "{{title}} · {{type}}\n{{url}}";
 const routes = {
+  "/integrations/catalog": catalog,
+  "/integrations": [
+    connection("int-chat", "slack", "Team channel", {}, "ok: message posted", 42),
+    connection("int-board", "jira", "Ops board", { base_url: "https://example.atlassian.net", email: "factory@example.com", project_key: "OPS" }, "", 0),
+    connection("int-code", "github", "Product issues", { api_url: "https://api.github.com", repository: "example/shop" }, "failed: refused with HTTP 401: Bad credentials", 8),
+  ],
+  "/workflows/triggers": triggers,
+  "/workflows": [
+    { id: "wf-1", name: "Ask the team when a decision is needed", trigger: "approval.requested", conditions: { environment: "prod" }, steps: [{ integrationId: "int-chat", action: "post_message", params: { text } }], enabled: true, createdBy: "admin@factory.local", createdAt: at(200) },
+    { id: "wf-2", name: "Track failures on the board", trigger: "stage.failed", conditions: {}, steps: [{ integrationId: "int-board", action: "create_issue", params: {} }, { integrationId: "int-chat", action: "post_message", params: { text } }], enabled: true, createdBy: "admin@factory.local", createdAt: at(190) },
+    { id: "wf-3", name: "Open an issue for every finding", trigger: "finding.detected", conditions: {}, steps: [{ integrationId: "int-code", action: "create_issue", params: {} }], enabled: false, createdBy: "admin@factory.local", createdAt: at(180) },
+  ],
+  "/workflows/deliveries": [
+    { id: "d1", workflowId: "wf-1", workflowName: "Ask the team when a decision is needed", eventType: "approval.requested", useCaseId: useCases[0].id, at: at(17), ok: true, steps: [{ integration: "Team channel", action: "post_message", ok: true, detail: "message posted" }] },
+    { id: "d2", workflowId: "wf-2", workflowName: "Track failures on the board", eventType: "stage.failed", useCaseId: "", at: at(40), ok: false, steps: [{ integration: "Ops board", action: "create_issue", ok: false, detail: "refused with HTTP 401: token expired" }] },
+  ],
   "/me": { id: "admin@factory.local", groups: ["admins", "approvers", "prod-approvers"], admin: true, environment: "dev" },
   "/usecases": useCases,
   "/approvals": [detail.gates[7], { ...gate("spec", "factory", "APPROVAL", "PENDING", 52, { canDecide: true, context: { infraTouching: true }, summary: { summary: "Spec with 2 acceptance criteria and 1 infrastructure change" } }), id: "gate-ready", useCaseId: useCases[2].id, title: useCases[2].title }],

@@ -46,6 +46,16 @@ export const Page = ({ title, subtitle, action, children }: { title: string; sub
   </div>
 );
 
+/** Runs an action that can fail and keeps the failure where the person is looking. */
+export const attempt = async (action: () => Promise<unknown>, report: (message: string | null) => void) => {
+  try {
+    await action();
+    report(null);
+  } catch (e) {
+    report(e instanceof Error ? e.message : String(e));
+  }
+};
+
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
 export const Problem = ({ message }: { message: string | null }) => (message ? <p className="problem">{message}</p> : null);
 
@@ -70,6 +80,9 @@ const PATHS: Record<string, string> = {
   plus: "M12 5v14M5 12h14",
   out: "M15 4h4v16h-4M10 8l-4 4 4 4m-4-4h10",
   search: "M11 4a7 7 0 105 12l4 4M11 4a7 7 0 015 12",
+  plug: "M9 3v5m6-5v5M6 8h12v4a6 6 0 01-12 0V8zm6 10v3",
+  flow: "M5 4h5v5H5zM14 15h5v5h-5zM7.500 9v6.500a2 2 0 002 2H14",
+  arrow: "M5 12h14m-5-5l5 5-5 5",
   link: "M9 7H6a5 5 0 000 10h3m6-10h3a5 5 0 010 10h-3M8 12h8",
 };
 

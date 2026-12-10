@@ -31,6 +31,19 @@ from factory.contexts.governance.infrastructure.adapters import (
     VerifiedPermissionsAdmin,
     VerifiedPermissionsPolicy,
 )
+from factory.contexts.integrations.application.service import (
+    IntegrationService,
+    WorkflowRunner,
+    WorkflowService,
+)
+from factory.contexts.integrations.infrastructure.adapters import (
+    DynamoDeliveryLog,
+    DynamoIntegrationRepository,
+    DynamoWorkflowRepository,
+    EventTestRequests,
+    SecretsManagerVault,
+)
+from factory.contexts.integrations.infrastructure.connectors import HttpConnectors
 from factory.contexts.shared.infrastructure.aws import (
     DynamoIdempotency,
     EventBridgePublisher,
@@ -48,7 +61,7 @@ from factory.contexts.usecases.infrastructure.adapters import (
     DynamoUseCaseRepository,
     StepFunctionsWorkflow,
 )
-from factory.core.bridges import AgentJournal, GovernanceDirectory
+from factory.core.bridges import AgentJournal, GovernanceDirectory, RequestTitles
 from factory.core.identity import CognitoIdentity
 from factory.core.settings import Settings
 
@@ -259,4 +272,48 @@ class Container:
             self.settings.tenant,
             project.name,
             list(project.environments),
+        )
+
+    # --- integrations -----------------------------------------------------------------------
+
+    @cached_property
+    def _vault(self) -> SecretsManagerVault:
+        return SecretsManagerVault(self.settings.integration_secrets_prefix)
+
+    @cached_property
+    def integrations(self) -> IntegrationService:
+        return IntegrationService(
+            DynamoIntegrationRepository(self.table),
+            DynamoWorkflowRepository(self.table),
+            self._vault,
+            EventTestRequests(self.events),
+            self.clock,
+            self.settings.tenant,
+        )
+
+    @cached_property
+    def workflows(self) -> WorkflowService:
+        return WorkflowService(
+            DynamoWorkflowRepository(self.table),
+            DynamoIntegrationRepository(self.table),
+            DynamoDeliveryLog(self.table),
+            EventTestRequests(self.events),
+            self.clock,
+            self.settings.tenant,
+        )
+
+    @cached_property
+    def workflow_runner(self) -> WorkflowRunner:
+        s = self.settings
+        return WorkflowRunner(
+            DynamoWorkflowRepository(self.table),
+            DynamoIntegrationRepository(self.table),
+            self._vault,
+            HttpConnectors(s.integrations_allow_private_addresses),
+            DynamoDeliveryLog(self.table),
+            RequestTitles(self.use_cases),
+            self.idempotency,
+            self.clock,
+            s.tenant,
+            s.gui_url,
         )

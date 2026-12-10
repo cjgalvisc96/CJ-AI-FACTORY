@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     metrics_port: int = 9090
     cors_origins: list[str] = []
     emulator_account_id: str = ""  # emulator only; empty on AWS
+    gui_url: str = ""
+    channels_url: str = ""
+    integration_secrets_prefix: str = "factory-integrations/dev"
+    # emulator only: lets workflows reach in-cluster systems such as the local Git server
+    integrations_allow_private_addresses: bool = False
 
     git_url: str = Field("", validation_alias="GIT_URL")
     git_org: str = Field("factory", validation_alias="GIT_ORG")

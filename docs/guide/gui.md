@@ -3,8 +3,9 @@
 A React single-page application served by an unprivileged nginx, which proxies `/api` to the
 factory API. Every view polls, because the factory moves on its own.
 
-Navigation is an icon rail on the left: **Work**, **Decide**, **Running**, **Signals**,
-**Policy**, **Insights**. The rail also holds the light/dark switch, your initials (hover for
+Navigation is an icon rail on the left: **Work**, **Signals**, **Integrations**,
+**Workflows**, **Policy**, **Insights**. Deciding and seeing what runs where are filters of
+Work, not pages of their own; the Work icon carries the number of gates you may decide. The rail also holds the light/dark switch, your initials (hover for
 e-mail and groups) and sign-out. The colour theme follows the system setting until you switch.
 
 ## Sign in
@@ -24,7 +25,7 @@ or requester, tick **Mine**, or filter:
 |--------|-------|
 | Needs a decision | a gate is waiting for a person, or an agent asked for one |
 | In flight | agents are working, nobody is needed |
-| Live | released to every environment and being monitored |
+| Running | released to every environment and being monitored |
 | Stopped | rejected or failed |
 
 The right side is the selected request.
@@ -77,19 +78,70 @@ A title, the details and acceptance criteria, and a few examples to start from.
 
 ![New request](../screenshots/gui-new-request.png)
 
-## Decide
+### Needs a decision
 
-Every gate reserved for a person, with the flags that caused it. The rail shows how many you
-are allowed to decide.
+The filter lists every request held for a person; open one and decide in place.
 
-![Decide](../screenshots/gui-approvals.png)
+![Requests that need a decision](../screenshots/gui-work-decide.png)
 
-## Running
+### Running
 
-For every project and environment: the digest that is running, the request that released it,
-and the previous releases.
+The filter lists what is live and, until you pick a request, shows for every project and
+environment the digest that is running, the request that released it and the previous
+releases.
 
-![Running](../screenshots/gui-environments.png)
+![What runs where](../screenshots/gui-running.png)
+
+## Integrations
+
+The systems around the factory: where requests come in from and where the factory writes
+back. **Available** is the catalog; **Connected** is what an administrator has set up.
+
+| Kind | Requests come in | The factory can |
+|------|------------------|-----------------|
+| Slack | Events API | post a message |
+| Microsoft Teams | outgoing webhook | post a message |
+| Outlook | inbound mail | send an e-mail (Microsoft Graph) |
+| Jira | | create an issue, comment on one |
+| Trello | | create a card |
+| GitHub | | open an issue, comment on one |
+| GitLab | | open an issue, comment on one |
+| AWS | | publish to an SNS topic, with the factory's own role |
+| Webhook | JSON | POST the event as JSON |
+
+![Integrations](../screenshots/gui-integrations.png)
+
+Connecting asks for the kind's settings. Tokens, webhook addresses and client secrets go to
+Secrets Manager; the page never shows them again and can only replace them. A connection that
+also receives requests shows the address to give the other system.
+
+![Connecting Jira](../screenshots/gui-integration-connect.png)
+
+**Send a test** runs the connection's first action once with sample content, against the real
+system, and shows the outcome on the card.
+
+## Workflows
+
+A workflow is *when this happens to a request, do these things on these integrations*.
+
+![Workflows](../screenshots/gui-workflows.png)
+
+| Part | Choices |
+|------|---------|
+| When | a request is submitted, a decision is needed, a gate passed with a notification, a stage finished, failed or asked for a person, a request went live, was stopped or failed, a finding opened a request |
+| Only for | a stage, an environment, or both |
+| Then | up to ten steps, each an action on a connected integration |
+
+Text fields take values from the event: `{{title}}`, `{{summary}}`, `{{stage}}`,
+`{{environment}}`, `{{useCaseId}}`, `{{url}}` (a link back to the request).
+
+![Editing a workflow](../screenshots/gui-workflow-editor.png)
+
+Steps run in order and stop at the first one the other system refuses. **Recent runs** shows
+each run with what every step did. A run is not repeated: the steps before a failure have
+already posted. **Run a test** runs the workflow once with a sample event.
+
+Only administrators connect integrations and change workflows; everyone signed in can see them.
 
 ## Signals
 

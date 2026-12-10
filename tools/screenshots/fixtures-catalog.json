@@ -1,0 +1,574 @@
+{
+  "catalog": [
+    {
+      "key": "slack",
+      "label": "Slack",
+      "description": "Post to a channel through an incoming webhook; receive requests from the Events API.",
+      "settings": [
+        {
+          "key": "webhook_url",
+          "label": "Incoming webhook URL",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "post_message",
+          "label": "Post a message",
+          "fields": [
+            {
+              "key": "text",
+              "label": "Message",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}} · {{type}}\n{{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/slack"
+    },
+    {
+      "key": "msteams",
+      "label": "Microsoft Teams",
+      "description": "Post to a channel through a workflow webhook; receive requests from an outgoing webhook.",
+      "settings": [
+        {
+          "key": "webhook_url",
+          "label": "Webhook URL",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "post_message",
+          "label": "Post a message",
+          "fields": [
+            {
+              "key": "text",
+              "label": "Message",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}} · {{type}}\n{{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/teams"
+    },
+    {
+      "key": "outlook",
+      "label": "Outlook",
+      "description": "Send mail as a mailbox through Microsoft Graph; receive requests by inbound mail.",
+      "settings": [
+        {
+          "key": "tenant_id",
+          "label": "Directory (tenant) ID",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "client_id",
+          "label": "Application (client) ID",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "client_secret",
+          "label": "Client secret",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "sender",
+          "label": "Sender mailbox",
+          "secret": false,
+          "required": true,
+          "hint": "factory@example.com",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "send_mail",
+          "label": "Send an e-mail",
+          "fields": [
+            {
+              "key": "to",
+              "label": "To",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": ""
+            },
+            {
+              "key": "subject",
+              "label": "Subject",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}} · {{type}}"
+            },
+            {
+              "key": "body",
+              "label": "Body",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/email"
+    },
+    {
+      "key": "jira",
+      "label": "Jira",
+      "description": "Create issues and comment on them in a Jira Cloud project.",
+      "settings": [
+        {
+          "key": "base_url",
+          "label": "Site URL",
+          "secret": false,
+          "required": true,
+          "hint": "https://your-site.atlassian.net",
+          "default": ""
+        },
+        {
+          "key": "email",
+          "label": "Account e-mail",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "api_token",
+          "label": "API token",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "project_key",
+          "label": "Project key",
+          "secret": false,
+          "required": true,
+          "hint": "OPS",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "create_issue",
+          "label": "Create an issue",
+          "fields": [
+            {
+              "key": "summary",
+              "label": "Summary",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}}"
+            },
+            {
+              "key": "description",
+              "label": "Description",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            },
+            {
+              "key": "issue_type",
+              "label": "Issue type",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "Task"
+            }
+          ]
+        },
+        {
+          "key": "add_comment",
+          "label": "Comment on an issue",
+          "fields": [
+            {
+              "key": "issue_key",
+              "label": "Issue key",
+              "secret": false,
+              "required": true,
+              "hint": "OPS-12",
+              "default": ""
+            },
+            {
+              "key": "body",
+              "label": "Comment",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": ""
+    },
+    {
+      "key": "trello",
+      "label": "Trello",
+      "description": "Add cards to a list.",
+      "settings": [
+        {
+          "key": "api_key",
+          "label": "API key",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "token",
+          "label": "Token",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "list_id",
+          "label": "List ID",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "create_card",
+          "label": "Create a card",
+          "fields": [
+            {
+              "key": "name",
+              "label": "Name",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}}"
+            },
+            {
+              "key": "description",
+              "label": "Description",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": ""
+    },
+    {
+      "key": "github",
+      "label": "GitHub",
+      "description": "Open issues and comment on them in a repository.",
+      "settings": [
+        {
+          "key": "api_url",
+          "label": "API URL",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": "https://api.github.com"
+        },
+        {
+          "key": "repository",
+          "label": "Repository",
+          "secret": false,
+          "required": true,
+          "hint": "owner/name",
+          "default": ""
+        },
+        {
+          "key": "token",
+          "label": "Access token",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "create_issue",
+          "label": "Open an issue",
+          "fields": [
+            {
+              "key": "title",
+              "label": "Title",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}}"
+            },
+            {
+              "key": "body",
+              "label": "Body",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        },
+        {
+          "key": "add_comment",
+          "label": "Comment on an issue",
+          "fields": [
+            {
+              "key": "issue_number",
+              "label": "Issue number",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": ""
+            },
+            {
+              "key": "body",
+              "label": "Comment",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": ""
+    },
+    {
+      "key": "gitlab",
+      "label": "GitLab",
+      "description": "Open issues and comment on them in a project.",
+      "settings": [
+        {
+          "key": "base_url",
+          "label": "Instance URL",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": "https://gitlab.com"
+        },
+        {
+          "key": "project",
+          "label": "Project",
+          "secret": false,
+          "required": true,
+          "hint": "group/name or numeric id",
+          "default": ""
+        },
+        {
+          "key": "token",
+          "label": "Access token",
+          "secret": true,
+          "required": true,
+          "hint": "",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "create_issue",
+          "label": "Open an issue",
+          "fields": [
+            {
+              "key": "title",
+              "label": "Title",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}}"
+            },
+            {
+              "key": "description",
+              "label": "Description",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        },
+        {
+          "key": "add_comment",
+          "label": "Comment on an issue",
+          "fields": [
+            {
+              "key": "issue_iid",
+              "label": "Issue number",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": ""
+            },
+            {
+              "key": "body",
+              "label": "Comment",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": ""
+    },
+    {
+      "key": "aws",
+      "label": "AWS",
+      "description": "Publish to an SNS topic with the factory's own role. No credentials are stored.",
+      "settings": [
+        {
+          "key": "topic_arn",
+          "label": "SNS topic ARN",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "publish",
+          "label": "Publish a notification",
+          "fields": [
+            {
+              "key": "subject",
+              "label": "Subject",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{title}} · {{type}}"
+            },
+            {
+              "key": "message",
+              "label": "Message",
+              "secret": false,
+              "required": true,
+              "hint": "",
+              "default": "{{summary}}\n\nRequest {{useCaseId}} · {{url}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": ""
+    },
+    {
+      "key": "webhook",
+      "label": "Webhook",
+      "description": "POST the event as JSON to any HTTPS endpoint; receive requests as JSON.",
+      "settings": [
+        {
+          "key": "url",
+          "label": "URL",
+          "secret": false,
+          "required": true,
+          "hint": "",
+          "default": ""
+        },
+        {
+          "key": "secret",
+          "label": "Shared secret",
+          "secret": true,
+          "required": false,
+          "hint": "sent as X-Factory-Secret",
+          "default": ""
+        }
+      ],
+      "actions": [
+        {
+          "key": "post_event",
+          "label": "Send the event",
+          "fields": [
+            {
+              "key": "note",
+              "label": "Note",
+              "secret": false,
+              "required": false,
+              "hint": "",
+              "default": "{{title}}"
+            }
+          ]
+        }
+      ],
+      "inboundUrl": "http://channels.cjf.localtest.me/channels/webhook"
+    }
+  ],
+  "triggers": {
+    "triggers": [
+      {
+        "key": "usecase.requested",
+        "label": "A request is submitted"
+      },
+      {
+        "key": "approval.requested",
+        "label": "A decision is needed from a person"
+      },
+      {
+        "key": "approval.notified",
+        "label": "A gate passed with a notification"
+      },
+      {
+        "key": "stage.succeeded",
+        "label": "A stage finished"
+      },
+      {
+        "key": "stage.failed",
+        "label": "A stage failed"
+      },
+      {
+        "key": "stage.needs_human",
+        "label": "An agent asked for a person"
+      },
+      {
+        "key": "usecase.monitoring",
+        "label": "A request is live in every environment"
+      },
+      {
+        "key": "usecase.rejected",
+        "label": "A request was stopped"
+      },
+      {
+        "key": "usecase.failed",
+        "label": "A request failed"
+      },
+      {
+        "key": "finding.detected",
+        "label": "An alert or finding opened a request"
+      }
+    ],
+    "conditions": [
+      "stage",
+      "environment"
+    ]
+  }
+}

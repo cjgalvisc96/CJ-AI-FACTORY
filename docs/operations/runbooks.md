@@ -5,7 +5,7 @@ Commands assume `mise exec --` and, for `kubectl`, the kubeconfig of the cluster
 
 ## A use case is stuck
 
-1. Open it in the GUI. If it says *needs a decision*, a gate is waiting; see Decide.
+1. Open it in the GUI. If it says *needs a decision*, a gate is waiting; decide it in place.
 2. Otherwise find the running stage and read the agent's log:
 
     ```bash

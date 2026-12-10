@@ -14,6 +14,10 @@ factory.cj/environment: {{ .Values.environment }}
 - { name: FACTORY_TENANT, value: {{ .Values.tenant | quote }} }
 - { name: FACTORY_DEFAULT_PROJECT, value: {{ .Values.defaultProject | quote }} }
 - { name: FACTORY_POLL_SECONDS, value: {{ .Values.pollSeconds | quote }} }
+- { name: FACTORY_GUI_URL, value: "{{ .Values.ingress.scheme }}://{{ .Values.ingress.host }}" }
+- { name: FACTORY_CHANNELS_URL, value: "{{ .Values.ingress.scheme }}://{{ .Values.ingress.channelsHost }}" }
+- { name: FACTORY_INTEGRATION_SECRETS_PREFIX, value: {{ .Values.integrations.secretsPrefix | quote }} }
+- { name: FACTORY_INTEGRATIONS_ALLOW_PRIVATE_ADDRESSES, value: {{ .Values.integrations.allowPrivateAddresses | quote }} }
 - { name: AWS_REGION, value: {{ .Values.aws.region | quote }} }
 - { name: AWS_DEFAULT_REGION, value: {{ .Values.aws.region | quote }} }
 {{- if .Values.aws.endpointUrl }}

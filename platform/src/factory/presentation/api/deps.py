@@ -9,6 +9,7 @@ from factory.contexts.agents.domain.ports import DeploymentLedger, FindingStore
 from factory.contexts.governance.application.service import GovernanceService
 from factory.contexts.governance.domain.model import Principal
 from factory.contexts.governance.domain.ports import AutonomyPolicy
+from factory.contexts.integrations.application.service import IntegrationService, WorkflowService
 from factory.contexts.usecases.application.service import UseCaseService
 
 
@@ -28,8 +29,11 @@ class ApiDeps:
     projects: Projects
     ledger: DeploymentLedger
     findings: FindingStore
+    integrations: IntegrationService
+    workflows: WorkflowService
     authenticate: Callable[[str], Principal]
     login: Callable[[str, str], dict[str, Any]]
     token_totals: Callable[[], list[dict[str, Any]]]
     queue_depths: Callable[[], dict[str, int]]
     cors_origins: tuple[str, ...] = ()
+    channels_url: str = ""

@@ -28,7 +28,7 @@ push() { # <repo> <source dir> <sync|once>
   fi
   find "$work" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
   # Only what this monorepo tracks or would track: no caches, state or build output.
-  (cd "$src" && git ls-files -co --exclude-standard -z . | rsync -a --from0 --files-from=- . "$work/")
+  (cd "$src" && git ls-files -co --exclude-standard -z . | rsync -a --ignore-missing-args --from0 --files-from=- . "$work/")
   { grep -rlZ '__[A-Z]*_DIGEST__' "$work" --exclude-dir=.git 2>/dev/null || true; } | xargs -0 -r sed -i \
     "s/__PLATFORM_DIGEST__/$PLATFORM_DIGEST/g; s/__GUI_DIGEST__/$GUI_DIGEST/g; s/__RUNNER_DIGEST__/$RUNNER_DIGEST/g"
   git -C "$work" add -A

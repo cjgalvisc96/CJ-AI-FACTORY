@@ -23,6 +23,15 @@ export type Summary = {
   tokens: { stage: string; model: string; tokensIn: number; tokensOut: number; calls: number }[];
   queues: Record<string, number>;
 };
+export type Field = { key: string; label: string; secret: boolean; required: boolean; hint: string; default: string };
+export type Kind = { key: string; label: string; description: string; settings: Field[]; actions: { key: string; label: string; fields: Field[] }[]; inboundUrl: string };
+export type Integration = { id: string; kind: string; name: string; settings: Record<string, string>; enabled: boolean; createdBy: string; createdAt: string; lastStatus: string; lastCheckedAt: string | null };
+export type IntegrationInput = { kind: string; name: string; settings: Record<string, string>; enabled: boolean };
+export type Step = { integrationId: string; action: string; params: Record<string, string> };
+export type Workflow = { id: string; name: string; trigger: string; conditions: Record<string, string>; steps: Step[]; enabled: boolean; createdBy: string; createdAt: string };
+export type WorkflowInput = Omit<Workflow, "id" | "createdBy" | "createdAt">;
+export type Triggers = { triggers: { key: string; label: string }[]; conditions: string[] };
+export type Delivery = { id: string; workflowId: string; workflowName: string; eventType: string; useCaseId: string; at: string; ok: boolean; steps: { integration: string; action: string; ok: boolean; detail: string }[] };
 export type Me = { id: string; groups: string[]; admin: boolean; environment: string };
 
 const TOKEN_KEY = "factory.token";
@@ -49,7 +58,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     const problem = await response.json().catch(() => ({ message: response.statusText }));
     throw new ApiError(response.status, problem.message ?? response.statusText);
   }
-  return response.json() as Promise<T>;
+  return (response.status === 204 ? undefined : response.json()) as Promise<T>;
 }
 
 export const api = {
@@ -72,4 +81,15 @@ export const api = {
   updatePolicy: (id: string, statement: string) => call<{ id: string }>("PUT", `/policies/${id}`, { statement }),
   killSwitch: (on: boolean) => call<{ on: boolean }>("PUT", "/admin/kill-switch", { on }),
   summary: () => call<Summary>("GET", "/metrics/summary"),
+  catalog: () => call<Kind[]>("GET", "/integrations/catalog"),
+  integrations: () => call<Integration[]>("GET", "/integrations"),
+  saveIntegration: (id: string | null, body: IntegrationInput) => call<Integration>(id ? "PUT" : "POST", id ? `/integrations/${id}` : "/integrations", body),
+  deleteIntegration: (id: string) => call<void>("DELETE", `/integrations/${id}`),
+  testIntegration: (id: string) => call<{ status: string }>("POST", `/integrations/${id}/test`),
+  triggers: () => call<Triggers>("GET", "/workflows/triggers"),
+  workflows: () => call<Workflow[]>("GET", "/workflows"),
+  saveWorkflow: (id: string | null, body: WorkflowInput) => call<Workflow>(id ? "PUT" : "POST", id ? `/workflows/${id}` : "/workflows", body),
+  deleteWorkflow: (id: string) => call<void>("DELETE", `/workflows/${id}`),
+  testWorkflow: (id: string) => call<{ status: string }>("POST", `/workflows/${id}/test`),
+  deliveries: () => call<Delivery[]>("GET", "/workflows/deliveries"),
 };

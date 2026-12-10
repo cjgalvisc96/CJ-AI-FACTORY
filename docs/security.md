@@ -14,10 +14,11 @@
 
 | Workload | Can | Cannot |
 |----------|-----|--------|
-| API | read and write factory state, answer gates on behalf of a signed-in user, read policies | call models, read Git or Argo CD secrets |
+| API | read and write factory state, answer gates on behalf of a signed-in user, read policies, store integration credentials | call models, read Git or Argo CD secrets, read integration credentials back, call other systems |
 | Approval service | evaluate policy, answer gates | call models, touch Git |
 | Workflow starter | start executions, write use case records | anything else |
 | Channel adapters | publish events, screen input | read any factory state |
+| Workflow worker | read integration credentials, call the systems they point at, record what it did | start work, answer gates, call models, read Git or Argo CD secrets |
 | Agents | their own queue, task tokens, state, artifacts, their audit prefix, models | other queues, cluster API (except the coding controller's Jobs), Terraform state |
 | Sandbox | invoke a model, push one branch with a short-lived token | AWS state, Kubernetes API, cluster services, other repositories |
 | Argo CD (hub) | assume into spoke clusters through EKS access entries | AWS APIs of the spoke accounts |

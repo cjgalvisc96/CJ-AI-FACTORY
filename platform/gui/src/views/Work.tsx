@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { api, type Me, type UseCase } from "../api";
 import { ago, usePolled } from "../hooks";
 import { Chip, Empty, Flags, Icon, Problem } from "../ui";
+import { Running } from "./Environments";
 import { UseCaseDetail } from "./UseCaseDetail";
 
 const ORDER = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "RELEASING", "MONITORING"];
@@ -12,7 +13,7 @@ const FILTERS: [string, string, (u: UseCase) => boolean][] = [
   ["all", "All", () => true],
   ["decide", "Needs a decision", (u) => needsPerson(u) && !STOPPED.includes(u.status)],
   ["flight", "In flight", (u) => !needsPerson(u) && !STOPPED.includes(u.status) && u.status !== "MONITORING"],
-  ["live", "Live", (u) => u.status === "MONITORING"],
+  ["live", "Running", (u) => u.status === "MONITORING"],
   ["stopped", "Stopped", (u) => STOPPED.includes(u.status)],
 ];
 
@@ -112,9 +113,9 @@ function NewRequest({ onClose }: { onClose: (id?: string) => void }) {
   );
 }
 
-export function Work({ me, selected }: { me: Me; selected: string | null }) {
+export function Work({ me, selected, preset }: { me: Me; selected: string | null; preset?: string }) {
   const { data, error, refresh } = usePolled(api.useCases);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState(preset ?? "all");
   const [query, setQuery] = useState("");
   const [mine, setMine] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -123,7 +124,9 @@ export function Work({ me, selected }: { me: Me; selected: string | null }) {
   const scoped = all.filter((u) => (!mine || u.requester === me.id) && `${u.title} ${u.id} ${u.requester}`.toLowerCase().includes(query.toLowerCase()));
   const test = FILTERS.find(([key]) => key === filter)![2];
   const shown = scoped.filter(test);
-  const current = selected ?? shown[0]?.id ?? null;
+  // "Running" answers "what is live where" first; a request opens when one is picked.
+  const overview = filter === "live" && !selected;
+  const current = overview ? null : (selected ?? shown[0]?.id ?? null);
 
   return (
     <div className={`work ${selected ? "has-selection" : ""}`}>
@@ -146,7 +149,16 @@ export function Work({ me, selected }: { me: Me; selected: string | null }) {
         </div>
         <div className="filters" role="tablist">
           {FILTERS.map(([key, label, match]) => (
-            <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? "on" : ""} onClick={() => setFilter(key)}>
+            <button
+              key={key}
+              role="tab"
+              aria-selected={filter === key}
+              className={filter === key ? "on" : ""}
+              onClick={() => {
+                setFilter(key);
+                if (selected) window.location.hash = "/";
+              }}
+            >
               {label} <b>{scoped.filter(match).length}</b>
             </button>
           ))}
@@ -160,7 +172,7 @@ export function Work({ me, selected }: { me: Me; selected: string | null }) {
         </div>
       </section>
       <section className="workdetail">
-        {current ? <UseCaseDetail key={current} id={current} me={me} /> : <Empty>Select a request to see its pipeline.</Empty>}
+        {overview ? <Running /> : current ? <UseCaseDetail key={current} id={current} me={me} /> : <Empty>Select a request to see its pipeline.</Empty>}
       </section>
       {creating && (
         <NewRequest

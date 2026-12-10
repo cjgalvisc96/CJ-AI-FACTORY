@@ -88,7 +88,8 @@ Statuses:
 | KPIs on the Insights page | Done | |
 | Quality gate with coverage ≥ 97 % | Done | |
 | Evals with golden tickets | Missing | `platform/evals` does not exist; they need a real model |
-| End-to-end script (`scripts/e2e.sh`) | Done | `task e2e`: 43 checks from sign-in to production |
+| Integrations and workflows (Slack, Teams, Outlook, Jira, Trello, GitHub, GitLab, AWS SNS, webhook) | Done | Proven locally against the Git server's GitHub-compatible API; the other kinds are unit-tested for behaviour but not called, there is nothing local to call |
+| End-to-end script (`scripts/e2e.sh`) | Done | `task e2e`: 54 checks from sign-in to production, integrations and workflows included |
 | Cost estimates | Missing | choices follow the plan's cost rules; no tool-based estimate was run |
 
 ## Emulator differences worth knowing

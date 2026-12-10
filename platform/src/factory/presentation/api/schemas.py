@@ -39,6 +39,27 @@ class KillSwitchRequest(BaseModel):
     on: bool
 
 
+class IntegrationRequest(BaseModel):
+    kind: str
+    name: str = Field(max_length=80)
+    settings: dict[str, str] = {}
+    enabled: bool = True
+
+
+class StepRequest(BaseModel):
+    integrationId: str  # noqa: N815 - wire format
+    action: str
+    params: dict[str, str] = {}
+
+
+class WorkflowRequest(BaseModel):
+    name: str = Field(max_length=80)
+    trigger: str
+    conditions: dict[str, str] = {}
+    steps: list[StepRequest] = Field(default=[], max_length=10)
+    enabled: bool = True
+
+
 def use_case(u: UseCase) -> dict[str, Any]:
     return {
         "id": u.id,

@@ -12,3 +12,4 @@ needs a record here first.
 | [0005](0005-autonomy-in-policy.md) | Autonomy is Cedar policy, not code |
 | [0006](0006-release-by-git.md) | The release agent writes to Git and nothing else |
 | [0007](0007-local-emulation.md) | The factory runs locally on an AWS emulator |
+| [0008](0008-outbound-integrations.md) | Workflows call other systems from their own worker |

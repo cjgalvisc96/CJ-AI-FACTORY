@@ -60,3 +60,4 @@ nav:
       - adr/0005-autonomy-in-policy.md
       - adr/0006-release-by-git.md
       - adr/0007-local-emulation.md
+      - adr/0008-outbound-integrations.md

@@ -16,7 +16,7 @@ dependency "messaging" {
     event_bus_arn     = "arn:aws:events:us-east-1:000000000000:event-bus/mock"
     state_machine_arn = "arn:aws:states:us-east-1:000000000000:stateMachine:mock"
     queue_arns = { for q in ["agent-tasks-intake", "agent-tasks-spec", "agent-tasks-coding", "agent-tasks-verification",
-    "agent-tasks-release", "agent-tasks-ops", "usecase-intake", "approval-requests", "ops-findings"] : q => "arn:aws:sqs:us-east-1:000000000000:${q}" }
+    "agent-tasks-release", "agent-tasks-ops", "usecase-intake", "approval-requests", "ops-findings", "integration-events"] : q => "arn:aws:sqs:us-east-1:000000000000:${q}" }
   }
   mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
 }
@@ -62,6 +62,9 @@ locals {
   region  = read_terragrunt_config(find_in_parent_folders("region.hcl")).locals
   env     = local.account.env
   ssm     = "arn:aws:ssm:${local.region.name}:${local.account.account_id}:parameter/factory/${local.env}/*"
+  # Credentials of the integrations people connect. Outside factory/<env>/ on purpose, so
+  # External Secrets cannot read them and they never become Kubernetes Secrets.
+  integration_secrets = "arn:aws:secretsmanager:${local.region.name}:${local.account.account_id}:secret:factory-integrations/${local.env}/*"
 }
 
 inputs = {
@@ -125,6 +128,25 @@ inputs = {
           resources = [dependency.authorization.outputs.policy_store_arn] },
           { actions = ["cognito-idp:AdminInitiateAuth", "cognito-idp:GetUser", "cognito-idp:AdminListGroupsForUser"], resources = [dependency.identity.outputs.user_pool_arn] },
           { actions = ["sqs:GetQueueAttributes"], resources = values(dependency.messaging.outputs.queue_arns) },
+          # Write-only: the API stores integration credentials and cannot read them back.
+          { actions = ["secretsmanager:CreateSecret", "secretsmanager:PutSecretValue", "secretsmanager:DeleteSecret"], resources = [local.integration_secrets] },
+          { actions = ["ssm:GetParameter", "ssm:GetParametersByPath"], resources = [local.ssm] },
+        ]
+      }
+      # Runs the workflows configured over integrations: the only workload that reads their
+      # credentials and calls the systems they point at. It cannot start work or answer gates.
+      integrations = {
+        namespace       = "factory-system"
+        service_account = "integrations"
+        statements = [
+          { actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes", "sqs:GetQueueUrl"],
+          resources = [dependency.messaging.outputs.queue_arns["integration-events"]] },
+          { actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"],
+          resources = [dependency.data.outputs.table_arn] },
+          { actions = ["kms:Decrypt", "kms:GenerateDataKey"], resources = [dependency.data.outputs.kms_key_arn] },
+          { actions = ["secretsmanager:GetSecretValue"], resources = [local.integration_secrets] },
+          # The "AWS" integration publishes to topics in this account named for the factory.
+          { actions = ["sns:Publish"], resources = ["arn:aws:sns:${local.region.name}:${local.account.account_id}:factory-${local.env}-*"] },
           { actions = ["ssm:GetParameter", "ssm:GetParametersByPath"], resources = [local.ssm] },
         ]
       }

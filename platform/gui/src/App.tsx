@@ -2,19 +2,19 @@ import { useEffect, useState } from "react";
 import { api, ApiError, session, type Me } from "./api";
 import { usePolled, useRoute } from "./hooks";
 import { Icon } from "./ui";
-import { Approvals } from "./views/Approvals";
-import { Environments } from "./views/Environments";
 import { Findings } from "./views/Findings";
 import { Governance } from "./views/Governance";
 import { Insights } from "./views/Insights";
+import { Integrations } from "./views/Integrations";
 import { Login } from "./views/Login";
 import { Work } from "./views/Work";
+import { Workflows } from "./views/Workflows";
 
 const NAV = [
   ["/", "Work", "work"],
-  ["/approvals", "Decide", "inbox"],
-  ["/environments", "Running", "layers"],
   ["/findings", "Signals", "pulse"],
+  ["/integrations", "Integrations", "plug"],
+  ["/workflows", "Workflows", "flow"],
   ["/governance", "Policy", "shield"],
   ["/insights", "Insights", "chart"],
 ] as const;
@@ -43,7 +43,7 @@ function Rail({ me, active, onSignOut }: { me: Me; active: string; onSignOut: ()
           <a key={path} href={`#${path}`} className={active === path ? "active" : ""}>
             <Icon name={icon} size={20} />
             <span>{label}</span>
-            {path === "/approvals" && waiting > 0 && <b className="count">{waiting}</b>}
+            {path === "/" && waiting > 0 && <b className="count" title="Waiting for your decision">{waiting}</b>}
           </a>
         ))}
       </nav>
@@ -87,20 +87,23 @@ export function App() {
   if (!me) return <Login onDone={load} />;
 
   const selected = route.startsWith("/usecases/") ? route.slice("/usecases/".length) : null;
-  const section = selected ? "/" : "/" + (route.split("/")[1] ?? "");
+  const first = "/" + (route.split("/")[1] ?? "");
+  // Old addresses of the Decide and Running pages open Work on the matching filter.
+  const preset = { "/approvals": "decide", "/environments": "live" }[first];
+  const section = selected || preset ? "/" : first;
   const view =
-    section === "/approvals" ? (
-      <Approvals />
-    ) : section === "/environments" ? (
-      <Environments />
-    ) : section === "/findings" ? (
+    section === "/findings" ? (
       <Findings />
     ) : section === "/governance" ? (
       <Governance me={me} />
+    ) : section === "/integrations" ? (
+      <Integrations me={me} />
+    ) : section === "/workflows" ? (
+      <Workflows me={me} />
     ) : section === "/insights" ? (
       <Insights />
     ) : (
-      <Work me={me} selected={selected} />
+      <Work key={preset ?? "work"} me={me} selected={selected} preset={preset} />
     );
 
   return (

@@ -3,7 +3,8 @@
 # production through the public API, the way a person would, and asserts what the factory is
 # supposed to guarantee on the way. Needs `task up` to have completed.
 #
-#   E2E_APPROVE_PROD=0   stop at the prod gate instead of approving it and merging the release PR
+#   E2E_APPROVE_PROD=0     stop at the prod gate instead of approving it and merging the release PR
+#   E2E_ONLY=integrations  sign in and run only the integrations and workflows step
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
 API="${FACTORY_URL:-http://factory.cjf.localtest.me}/api/v1"
@@ -28,6 +29,41 @@ until_true() { local limit="$1" what="$2" waited=0; shift 2
   while [ "$waited" -lt "$limit" ]; do [ "$("$@" 2>/dev/null)" = "true" ] && { ok "$what (${waited}s)"; return 0; }; sleep 10; waited=$((waited + 10)); done
   bad "$what (not within ${limit}s)"; return 1; }
 
+# The local Git server speaks the GitHub issues API, so a "GitHub" integration pointed at it
+# proves the whole path: credentials stored write-only, an event, the worker, a real call.
+integrations() {
+  step "11. Integrations and workflows"
+  local gitea auth pat body hook wf issues stamp; stamp="$(date +%H%M%S)"
+  gitea="$(secret shared-tooling shared/gitea/admin)"; auth="$(jq -r '"\(.username):\(.password)"' <<<"$gitea")"
+  pat="$(curl -s -u "$auth" -X POST "$GITEA/api/v1/users/$(jq -r .username <<<"$gitea")/tokens" -H 'Content-Type: application/json' -d "{\"name\":\"e2e-$stamp\",\"scopes\":[\"write:issue\",\"read:repository\"]}" | jq -r .sha1)"
+  body="$(jq -n --arg url "$GITEA/api/v1" --arg token "$pat" '{kind:"github",name:"Local Git issues",settings:{api_url:$url,repository:"factory/gitops-demo",token:$token}}')"
+  TOKEN="$VIEWER"; check "a viewer cannot connect an integration" "$(code POST /integrations -d "$body")" 403
+  TOKEN="$ADMIN"; hook="$(api POST /integrations -d "$body")"
+  check "an admin connects one" "$(jq -r .kind <<<"$hook")" github
+  check "its credentials are not returned" "$(api GET /integrations | grep -c "$pat")" 0
+  hook="$(jq -r .id <<<"$hook")"
+  check "a test is accepted" "$(code POST "/integrations/$hook/test")" 202
+  tested() { api GET /integrations | jq --arg id "$hook" '.[] | select(.id == $id) | .lastStatus | startswith("ok: issue")'; }
+  until_true 120 "the worker ran the test against the Git server" tested
+  wf="$(api POST /workflows -d "$(jq -n --arg id "$hook" '{name:"e2e: file an issue for every request",trigger:"usecase.requested",steps:[{integrationId:$id,action:"create_issue",params:{title:"Requested: {{title}}",body:"{{url}}"}}]}')" | jq -r .id)"
+  check "a workflow is created over it" "${wf:0:3}" "wf-"
+  check "an integration in use cannot be removed" "$(code DELETE "/integrations/$hook")" 409
+  local uc; uc="$(api POST /usecases -d "{\"title\":\"e2e workflow probe $stamp\",\"description\":\"\"}" | jq -r .id)"
+  ran() { api GET /workflows/deliveries | jq --arg uc "$uc" 'any(.[]; .useCaseId == $uc and .ok)'; }
+  until_true 120 "the request triggered the workflow" ran
+  issues="$(curl -s -u "$auth" "$GITEA/api/v1/repos/factory/gitops-demo/issues?state=open&type=issues")"
+  check "the issue exists on the Git server" "$(jq --arg t "Requested: e2e workflow probe $stamp" 'any(.[]; .title == $t)' <<<"$issues")" true
+  check "it links back to the request" "$(jq -r --arg t "Requested: e2e workflow probe $stamp" '.[] | select(.title == $t) | .body' <<<"$issues")" "${API%/api/v1}/#/usecases/$uc"
+  api POST "/usecases/$uc/feedback" -d '{"kind":"rejected","text":"e2e: workflow probe"}' >/dev/null
+  # Leave nothing behind: the issues, the workflow, the integration and the token.
+  jq -r '.[] | select(.title | test("e2e workflow probe|Test from the factory")) | .number' <<<"$issues" | while read -r n; do
+    curl -s -o /dev/null -u "$auth" -X PATCH "$GITEA/api/v1/repos/factory/gitops-demo/issues/$n" -H 'Content-Type: application/json' -d '{"state":"closed"}'; done
+  check "the workflow is deleted" "$(code DELETE "/workflows/$wf")" 204
+  check "the integration is disconnected" "$(code DELETE "/integrations/$hook")" 204
+  curl -s -o /dev/null -u "$auth" -X DELETE "$GITEA/api/v1/users/$(jq -r .username <<<"$gitea")/tokens/e2e-$stamp"
+}
+finish() { printf '\n%s passed, %s failed\n' "$passed" "$failed"; [ "$failed" -eq 0 ]; }
+
 step "1. Delivery: every Argo CD application is synced and healthy"
 argo_ready() { KUBECONFIG=.local/kube/hub.yaml kubectl -n argocd get applications.argoproj.io -o json | jq '[.items[] | select(.status.sync.status != "Synced" or .status.health.status != "Healthy")] | length == 0'; }
 until_true 900 "all applications Synced and Healthy" argo_ready || KUBECONFIG=.local/kube/hub.yaml kubectl -n argocd get applications.argoproj.io --no-headers | grep -v "Synced *Healthy"
@@ -42,6 +78,7 @@ check "a viewer signs in" "$(api GET /me | jq -r .admin)" false
 check "a viewer cannot engage the kill switch" "$(code PUT /admin/kill-switch -d '{"on":true}')" 403
 TOKEN="$ADMIN"
 check "an admin signs in" "$(api GET /me | jq -r .admin)" true
+if [ "${E2E_ONLY:-}" = integrations ]; then integrations; finish; exit; fi
 
 step "3. Autonomy matrix comes from policy"
 matrix="$(api GET /autonomy | jq -c '[.matrix[] | "\(.stage)/\(.environment)=\(.mode)"] | sort')"
@@ -107,8 +144,10 @@ step "10. CLI"
 cli="$(cd platform && FACTORY_URL="${API%/api/v1}" FACTORY_TOKEN="$ADMIN" uv run factory list 2>&1)"
 [[ "$cli" == *"$UC"* ]] && ok "factory list shows the request" || bad "factory list did not show the request"
 
+integrations
+
 if [ "${E2E_APPROVE_PROD:-1}" = "1" ]; then
-  step "11. Production: a person approves, the release pull request is the second gate"
+  step "12. Production: a person approves, the release pull request is the second gate"
   TOKEN="$VIEWER"; gate="$(jq -r '.gates[] | select(.environment == "prod" and .status == "PENDING") | .id' <<<"$detail")"
   check "a viewer cannot approve prod" "$(code POST "/approvals/$gate/decision" -d '{"decision":"approved"}')" 403
   TOKEN="$ADMIN"
@@ -125,5 +164,4 @@ if [ "${E2E_APPROVE_PROD:-1}" = "1" ]; then
   check "demo-prod answers" "$(curl -s -o /dev/null -w '%{http_code}' "http://demo-prod.cjf.localtest.me/")" 200
 fi
 
-printf '\n%s passed, %s failed\n' "$passed" "$failed"
-[ "$failed" -eq 0 ]
+finish

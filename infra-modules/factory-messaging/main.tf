@@ -33,9 +33,10 @@ locals {
   queue_names = merge(
     { for r in var.agent_roles : "agent-tasks-${r}" => "${local.prefix}-agent-tasks-${r}" },
     {
-      "usecase-intake"    = "${local.prefix}-usecase-intake"
-      "approval-requests" = "${local.prefix}-approval-requests"
-      "ops-findings"      = "${local.prefix}-ops-findings"
+      "usecase-intake"     = "${local.prefix}-usecase-intake"
+      "approval-requests"  = "${local.prefix}-approval-requests"
+      "ops-findings"       = "${local.prefix}-ops-findings"
+      "integration-events" = "${local.prefix}-integration-events"
     },
   )
 }
@@ -99,6 +100,29 @@ resource "aws_cloudwatch_event_target" "alerts" {
   arn            = aws_sqs_queue.this["ops-findings"].arn
 }
 
+# What happens to a request is copied to the worker that runs the workflows people configured
+# over their integrations (post to a channel, open an issue). The worker decides which of these
+# has a workflow; the rule only keeps unrelated traffic off its queue.
+resource "aws_cloudwatch_event_rule" "integrations" {
+  name           = "${local.prefix}-integrations"
+  event_bus_name = aws_cloudwatch_event_bus.this.name
+  event_pattern = jsonencode({
+    "detail-type" = [
+      "usecase.requested", "usecase.monitoring", "usecase.rejected", "usecase.failed",
+      "approval.requested", "approval.notified",
+      "stage.succeeded", "stage.failed", "stage.needs_human",
+      "finding.detected",
+      "integration.test_requested", "workflow.test_requested",
+    ]
+  })
+}
+
+resource "aws_cloudwatch_event_target" "integrations" {
+  rule           = aws_cloudwatch_event_rule.integrations.name
+  event_bus_name = aws_cloudwatch_event_bus.this.name
+  arn            = aws_sqs_queue.this["integration-events"].arn
+}
+
 # AWS-native findings and alarms land on the default bus; the ops/triage agent consumes them.
 resource "aws_cloudwatch_event_rule" "native_findings" {
   name = "${local.prefix}-native-findings"
@@ -113,7 +137,7 @@ resource "aws_cloudwatch_event_target" "native_findings" {
 }
 
 data "aws_iam_policy_document" "events_to_sqs" {
-  for_each = toset(["usecase-intake", "ops-findings"])
+  for_each = toset(["usecase-intake", "ops-findings", "integration-events"])
   statement {
     actions   = ["sqs:SendMessage"]
     resources = [aws_sqs_queue.this[each.key].arn]

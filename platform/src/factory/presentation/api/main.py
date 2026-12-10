@@ -23,11 +23,14 @@ def build():  # type: ignore[no-untyped-def]
             projects=c.projects,
             ledger=c.ledger,
             findings=c.findings,
+            integrations=c.integrations,
+            workflows=c.workflows,
             authenticate=c.identity.authenticate,
             login=c.identity.login,
             token_totals=c.metrics.token_totals,
             queue_depths=lambda: {name: c.queue(name).depth() for name in queues},
             cors_origins=tuple(s.cors_origins),
+            channels_url=s.channels_url.rstrip("/"),
         )
     )
     telemetry.configure("factory-api", s.otlp_endpoint, app)

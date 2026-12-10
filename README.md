@@ -55,7 +55,7 @@ Press **New request**, describe a small change to the demo app, and watch it mov
 
 | | |
 |---|---|
-| ![A request](docs/screenshots/gui-request.png) | ![Decide](docs/screenshots/gui-approvals.png) |
+| ![A request](docs/screenshots/gui-request.png) | ![Workflows](docs/screenshots/gui-workflows.png) |
 | A request: its track, the step that needs you, history | Gates reserved for a person |
 | ![Autonomy and policy](docs/screenshots/gui-governance.png) | ![Argo CD](docs/screenshots/argocd-applications.png) |
 | The autonomy matrix and its Cedar policies | Four clusters delivered by one Argo CD |

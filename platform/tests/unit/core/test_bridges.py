@@ -6,7 +6,7 @@ from factory.contexts.shared.domain.errors import NotFoundError
 from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.application.service import UseCaseService
 from factory.contexts.usecases.domain.model import RunStatus
-from factory.core.bridges import AgentJournal, GovernanceDirectory
+from factory.core.bridges import AgentJournal, GovernanceDirectory, RequestTitles
 from tests.support.builders import TENANT, make_submit
 from tests.support.shared import FakeClock, FakeMetrics, RecordingEvents
 from tests.support.usecases import FakeWorkflow, InMemoryUseCaseRepository
@@ -155,3 +155,10 @@ class TestAgentJournal:
         world.journal.finish(handle, "needs_human", "s", {}, {}, {}, 0)
 
         assert world.repo.runs("uc-1")[0].status is RunStatus.NEEDS_HUMAN
+
+
+def test_request_titles_answer_for_known_requests_and_stay_quiet_for_unknown_ones(world):
+    titles = RequestTitles(world.use_cases)
+
+    assert titles.title("uc-1") == world.use_cases.get("uc-1").title
+    assert titles.title("uc-missing") == ""

@@ -9,6 +9,7 @@ from factory.contexts.agents.application.ops import OpsTriageAgent, Signal
 from factory.contexts.agents.application.runner import Agent, AgentRunner
 from factory.contexts.agents.domain.model import AgentTask
 from factory.contexts.governance.application.service import GateRequest, GovernanceService
+from factory.contexts.integrations.application.service import WorkflowRunner
 from factory.contexts.shared.domain.errors import DomainError
 from factory.contexts.shared.domain.stages import FACTORY_ENVIRONMENT, Stage
 from factory.contexts.usecases.application.service import SubmitUseCase, UseCaseService
@@ -149,6 +150,25 @@ def ops_signals(ops: OpsTriageAgent, default_tenant: str, default_project: str) 
             log.info(
                 "finding triaged",
                 extra={"context": {"findingId": finding.id, "actionable": finding.actionable}},
+            )
+
+    return handle
+
+
+def integration_events(runner: WorkflowRunner) -> Handler:
+    """Factory events -> the workflows configured for them."""
+
+    def handle(body: dict[str, Any]) -> None:
+        for delivery in runner.handle(body.get("detail-type", ""), body.get("detail") or {}):
+            log.info(
+                "workflow ran",
+                extra={
+                    "context": {
+                        "workflow": delivery.workflow_name,
+                        "event": delivery.event_type,
+                        "ok": delivery.ok,
+                    }
+                },
             )
 
     return handle

@@ -80,4 +80,5 @@ State is one S3 bucket per account with native lock files.
 | rule `alerts`, `native-findings` → queue `ops-findings` | `alert.fired` and AWS security or alarm events |
 | queues `agent-tasks-<agent>` | one per agent, each with a dead-letter queue |
 | queue `approval-requests` | gates |
+| rule `integrations` → queue `integration-events` | what happens to a request, for the workflows configured over integrations |
 | state machine `<prefix>-<env>-usecase` | the workflow |

@@ -109,6 +109,7 @@ containers = [
     "factory.contexts.governance",
     "factory.contexts.agents",
     "factory.contexts.channels",
+    "factory.contexts.integrations",
 ]
 exhaustive = false
 
@@ -120,6 +121,7 @@ modules = [
     "factory.contexts.governance",
     "factory.contexts.agents",
     "factory.contexts.channels",
+    "factory.contexts.integrations",
 ]
 
 [[tool.importlinter.contracts]]
@@ -136,6 +138,8 @@ source_modules = [
     "factory.contexts.agents.application",
     "factory.contexts.channels.domain",
     "factory.contexts.channels.application",
+    "factory.contexts.integrations.domain",
+    "factory.contexts.integrations.application",
 ]
 forbidden_modules = ["fastapi", "boto3", "botocore", "httpx", "psycopg", "typer", "uvicorn"]
 
@@ -149,6 +153,7 @@ forbidden_modules = [
     "factory.contexts.governance.infrastructure",
     "factory.contexts.agents.infrastructure",
     "factory.contexts.channels.infrastructure",
+    "factory.contexts.integrations.infrastructure",
     "boto3",
 ]
 ignore_imports = ["factory.presentation.*.main -> factory.core.container"]

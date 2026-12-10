@@ -8,6 +8,10 @@ aws:
 ingress:
   host: factory.cjf.localtest.me
   channelsHost: channels.cjf.localtest.me
+  scheme: http   # emulator only
+integrations:
+  secretsPrefix: factory-integrations/dev
+  allowPrivateAddresses: true   # emulator only
 secrets: { prefix: factory/dev }
 autoscaling: { minReplicas: 1, maxReplicas: 3 }
 otlpEndpoint: http://otel-collector.monitoring.svc.cluster.local:4318

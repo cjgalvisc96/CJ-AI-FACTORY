@@ -7,6 +7,8 @@ from factory.contexts.agents.application.runner import AgentRunner
 from factory.contexts.agents.domain.model import AgentResult, Outcome
 from factory.contexts.governance.application.service import GovernanceService
 from factory.contexts.governance.domain.model import AutonomyMode
+from factory.contexts.integrations.application.service import SaveIntegration, SaveWorkflow
+from factory.contexts.integrations.domain.model import Step
 from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.application.service import UseCaseService
 from factory.contexts.usecases.domain.model import Status
@@ -20,6 +22,7 @@ from tests.support.governance import (
     InMemoryGateRepository,
     RecordingCallback,
 )
+from tests.support.integrations import ADMIN, IntegrationsWorld
 from tests.support.shared import FakeClock, InMemoryIdempotency, RecordingEvents
 from tests.support.usecases import FakeWorkflow, InMemoryUseCaseRepository
 
@@ -432,3 +435,20 @@ class TestOpsSignals:
 
         assert len(findings.findings) == 1
         assert caplog.records == []
+
+
+def test_a_factory_event_runs_the_workflows_configured_for_it(caplog):
+    world = IntegrationsWorld()
+    hook = world.integration_service.create(
+        ADMIN, SaveIntegration("webhook", "Hook", {"url": "https://in.test/x"})
+    )
+    world.workflow_service.create(
+        ADMIN, SaveWorkflow("Out", "stage.failed", {}, [Step(hook.id, "post_event", {})])
+    )
+    handle = handlers.integration_events(world.runner)
+
+    handle({"detail-type": "stage.failed", "detail": {"id": "evt-1", "useCaseId": "uc-1"}})
+    handle({"detail-type": "stage.succeeded"})
+
+    assert [c["params"]["event"] for c in world.connectors.calls] == ["stage.failed"]
+    assert "workflow ran" in caplog.text

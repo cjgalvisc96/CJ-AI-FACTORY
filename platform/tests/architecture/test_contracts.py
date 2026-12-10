@@ -40,7 +40,14 @@ def test_import_linter_contracts_are_kept():
 def test_every_context_has_domain_modules_to_check():
     contexts = {path.relative_to(CONTEXTS).parts[0] for path in modules_in("domain")}
 
-    assert contexts == {"shared", "usecases", "governance", "agents", "channels"}
+    assert contexts == {
+        "shared",
+        "usecases",
+        "governance",
+        "agents",
+        "channels",
+        "integrations",
+    }
 
 
 @pytest.mark.parametrize(

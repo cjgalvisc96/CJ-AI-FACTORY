@@ -42,6 +42,40 @@ async function group(prefix, run) {
   }
 }
 
+// Connects sample systems for the pictures and returns the function that removes them again.
+// Only the Git one is real (it points at the local Git server); the others are never called.
+async function seedIntegrations(page) {
+  const basic = `Basic ${Buffer.from(`${env.GITEA_USER}:${env.GITEA_PASSWORD}`).toString("base64")}`;
+  const gitea = (method, path, data) => page.request.fetch(`${GITEA}/api/v1${path}`, { method, headers: { Authorization: basic }, data });
+  const tokenName = `screenshots-${Date.now()}`;
+  const pat = (await (await gitea("POST", `/users/${env.GITEA_USER}/tokens`, { name: tokenName, scopes: ["write:issue", "read:repository"] })).json()).sha1;
+  const token = await page.evaluate(() => sessionStorage.getItem("factory.token"));
+  const api = async (method, path, data) => {
+    const response = await page.request.fetch(`${FACTORY}/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}` }, data });
+    return response.status() === 204 ? null : response.json();
+  };
+  const text = "{{title}} needs a decision at {{stage}} ({{environment}})\n{{url}}";
+  const chat = await api("POST", "/integrations", { kind: "slack", name: "Team channel", settings: { webhook_url: "https://hooks.slack.com/services/T000/B000/sample" } });
+  const board = await api("POST", "/integrations", { kind: "jira", name: "Ops board", settings: { base_url: "https://example.atlassian.net", email: "factory@example.com", api_token: "sample", project_key: "OPS" } });
+  const code = await api("POST", "/integrations", { kind: "github", name: "Local Git issues", settings: { api_url: `${GITEA}/api/v1`, repository: "factory/gitops-demo", token: pat } });
+  const workflows = [
+    // Off: these two point at systems that do not exist.
+    await api("POST", "/workflows", { name: "Ask the team when production needs a decision", trigger: "approval.requested", conditions: { environment: "prod" }, steps: [{ integrationId: chat.id, action: "post_message", params: { text } }], enabled: false }),
+    await api("POST", "/workflows", { name: "Track failures on the board", trigger: "stage.failed", steps: [{ integrationId: board.id, action: "create_issue", params: {} }, { integrationId: chat.id, action: "post_message", params: {} }], enabled: false }),
+    await api("POST", "/workflows", { name: "Open an issue when a request is stopped", trigger: "usecase.rejected", steps: [{ integrationId: code.id, action: "create_issue", params: { title: "Stopped: {{title}}" } }] }),
+  ];
+  await api("POST", `/integrations/${code.id}/test`);
+  await api("POST", `/workflows/${workflows[2].id}/test`);
+  await page.waitForTimeout(12000);
+  return async () => {
+    for (const w of workflows) await api("DELETE", `/workflows/${w.id}`);
+    for (const i of [chat, board, code]) await api("DELETE", `/integrations/${i.id}`);
+    const issues = await (await gitea("GET", "/repos/factory/gitops-demo/issues?state=open&type=issues")).json();
+    for (const issue of issues.filter((i) => /^(Stopped: )?Test from the factory$/.test(i.title))) await gitea("PATCH", `/repos/factory/gitops-demo/issues/${issue.number}`, { state: "closed" });
+    await gitea("DELETE", `/users/${env.GITEA_USER}/tokens/${tokenName}`);
+  };
+}
+
 await group("gui", async () => {
   const page = await session();
   await page.goto(FACTORY);
@@ -87,9 +121,33 @@ await group("gui", async () => {
     await shot(page, "gui-work-dark");
     await page.click(".rail-foot button >> nth=0");
   }
+  // Decide and Running are filters of Work, not pages of their own.
+  await page.goto(`${FACTORY}/#/`);
+  await page.click(".filters >> text=Needs a decision");
+  await shot(page, "gui-work-decide");
+  await page.click(".filters >> text=Running");
+  await page.waitForSelector(".grid.envs .card");
+  await shot(page, "gui-running");
+
+  const cleanUp = env.FIXTURES ? async () => {} : await seedIntegrations(page);
+  try {
+    await page.goto(`${FACTORY}/#/integrations`);
+    await page.waitForSelector(".connection");
+    await shot(page, "gui-integrations", { fullPage: true });
+    await page.click(".kind >> text=Jira");
+    await shot(page, "gui-integration-connect");
+    await page.click(".dialog >> text=Cancel");
+    await page.goto(`${FACTORY}/#/workflows`);
+    await page.waitForSelector(".pipeline");
+    await shot(page, "gui-workflows", { fullPage: true });
+    await page.locator(".workflow >> text=Edit").nth(1).click();
+    await shot(page, "gui-workflow-editor");
+    await page.click(".dialog >> text=Cancel");
+  } finally {
+    await cleanUp();
+  }
+
   for (const [route, name, selector] of [
-    ["/approvals", "gui-approvals", ".page"],
-    ["/environments", "gui-environments", ".card"],
     ["/findings", "gui-findings", "table"],
     ["/governance", "gui-governance", "table"],
     ["/insights", "gui-insights", ".tiles"],

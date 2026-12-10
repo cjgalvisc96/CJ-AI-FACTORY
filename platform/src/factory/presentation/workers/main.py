@@ -26,6 +26,10 @@ def build(role: str, c: Container) -> Worker:
         return Worker(
             role, c.queue("ops-findings"), handlers.ops_signals(c.ops, s.tenant, s.default_project)
         )
+    if role == "integrations":
+        return Worker(
+            role, c.queue("integration-events"), handlers.integration_events(c.workflow_runner)
+        )
     raise SystemExit(f"unknown worker role '{role}'")
 
 

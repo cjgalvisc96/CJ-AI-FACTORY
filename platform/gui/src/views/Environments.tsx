@@ -1,13 +1,16 @@
 import { api } from "../api";
 import { ago, shortDigest, usePolled } from "../hooks";
-import { Card, Empty, Page, Problem } from "../ui";
+import { Card, Empty, Problem } from "../ui";
 
-export function Environments() {
+/** What runs where. Shown in Work under the "Running" filter. */
+export function Running() {
   const { data, error } = usePolled(api.environments, [], 6000);
   return (
-    <Page title="Running" subtitle="What runs where: one image digest promoted through every environment">
+    <div className="detail">
+      <h1>Running now</h1>
+      <p className="subtitle">One image digest promoted through every environment. Pick a request on the left to see how it got there.</p>
       <Problem message={error} />
-      <div className="grid four">
+      <div className="grid envs">
         {data?.map((e) => (
           <Card key={`${e.project}-${e.environment}`} title={e.environment} action={<span className="muted">{e.project}</span>}>
             {e.current ? (
@@ -42,6 +45,6 @@ export function Environments() {
           </Card>
         ))}
       </div>
-    </Page>
+    </div>
   );
 }

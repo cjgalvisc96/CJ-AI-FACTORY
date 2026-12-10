@@ -16,7 +16,8 @@ sdk/                               HTTP client used by the CLI and by integrator
 
 Contexts: `usecases` (the UseCase aggregate and its journal), `governance` (autonomy, gates,
 approvals, kill switch, policies), `agents` (intake, spec, coding controller, verification,
-release, ops triage), `channels` (inbound chat/mail/alert normalisation), `shared` (kernel).
+release, ops triage), `channels` (inbound chat/mail/alert normalisation), `integrations` (connections to other
+systems and the workflows over them), `shared` (kernel).
 
 Hard rules, enforced by import-linter (`platform/pyproject.toml`):
 
@@ -37,6 +38,7 @@ Hard rules, enforced by import-linter (`platform/pyproject.toml`):
 | Agents | `factory-agents` | own queue, own task tokens, Git via bot identity, models | hold cluster or Terraform rights |
 | Sandboxes | `sandboxes` | clone one repo with a short-lived token, call the model, push one branch | reach cluster services, AWS state, other repos |
 | Channel adapters | `factory-system` | publish events | read any factory state |
+| Workflow worker | `factory-system` | read integration credentials, call the systems they point at | start work, answer gates, call models |
 
 Each workload has its own ServiceAccount and EKS Pod Identity role
 (`infra-live/_units/pod-identity`). A new permission is a reviewed change there, not a wildcard.

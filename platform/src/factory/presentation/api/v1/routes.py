@@ -9,6 +9,7 @@ from factory.contexts.usecases.application.metrics import compute_kpis
 from factory.contexts.usecases.application.service import SubmitUseCase
 from factory.presentation.api import schemas
 from factory.presentation.api.deps import ApiDeps
+from factory.presentation.api.v1 import integrations
 
 
 def build_router(deps: ApiDeps) -> APIRouter:
@@ -210,6 +211,7 @@ def build_router(deps: ApiDeps) -> APIRouter:
             "queues": deps.queue_depths(),
         }
 
+    router.include_router(integrations.build_router(deps, principal))
     return router
 
 

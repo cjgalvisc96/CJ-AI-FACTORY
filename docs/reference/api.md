@@ -20,6 +20,22 @@ Bodies and responses are camelCase JSON. FastAPI serves the OpenAPI document at 
 | PUT | `/policies/{id}` | admins | replace a policy statement |
 | PUT | `/admin/kill-switch` | admins | engage or release |
 | GET | `/metrics/summary` | signed in | KPIs, token usage, queue depth |
+| GET | `/integrations/catalog` | signed in | kinds of integration, their settings, actions and inbound address |
+| GET | `/integrations` | signed in | connected integrations, without credentials |
+| POST | `/integrations` | admins | connect one; secret settings go to Secrets Manager |
+| PUT | `/integrations/{id}` | admins | change it; an empty secret field keeps the stored value |
+| DELETE | `/integrations/{id}` | admins | disconnect; `409` while a workflow uses it |
+| POST | `/integrations/{id}/test` | admins | `202`; the worker runs its first action with sample content |
+| GET | `/workflows/triggers` | signed in | events a workflow can start from, and the conditions |
+| GET | `/workflows` | signed in | list |
+| POST | `/workflows` | admins | create |
+| PUT | `/workflows/{id}` | admins | change, or turn on and off |
+| DELETE | `/workflows/{id}` | admins | delete |
+| POST | `/workflows/{id}/test` | admins | `202`; the worker runs it once with a sample event |
+| GET | `/workflows/deliveries` | signed in | the latest runs with the outcome of each step |
+
+Credentials are write-only through the API: no route returns them, and the API's role cannot
+read them. Tests are asynchronous because the API never calls another system itself.
 
 ## Examples
 

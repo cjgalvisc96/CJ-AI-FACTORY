@@ -8,7 +8,7 @@ Python 3.12, one package (`platform/src/factory`), one image, several processes.
 |---------|--------|-----------|
 | API | `presentation/api/main.py` | `factory-system` |
 | Channel adapters | `presentation/channels/main.py` | `factory-system` |
-| Workers (approval service, workflow starter, each agent) | `presentation/workers/main.py <name>` | `factory-system`, `factory-agents` |
+| Workers (approval service, workflow starter, workflow worker for integrations, each agent) | `presentation/workers/main.py <name>` | `factory-system`, `factory-agents` |
 | Sandbox | `sandbox/main.py` | `sandboxes` |
 | CLI | `presentation/cli/main.py` | your terminal |
 
@@ -21,6 +21,7 @@ Python 3.12, one package (`platform/src/factory`), one image, several processes.
 | `governance` | gates and autonomy | `AutonomyMode`, `Gate`, `GovernanceService` |
 | `agents` | the six agents | `AgentRunner`, `Reasoner`, one application class per agent |
 | `channels` | inbound normalisation | `ChannelService` |
+| `integrations` | connections to other systems, workflows over them | `IntegrationService`, `WorkflowService`, `WorkflowRunner` |
 
 Contexts do not import each other. What one needs from another it declares as a port in its
 own `domain/ports.py`, and `core/bridges.py` implements it. `core/container.py` is the only

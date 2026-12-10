@@ -22,6 +22,7 @@ from tests.support.governance import (
     InMemoryGateRepository,
     RecordingCallback,
 )
+from tests.support.integrations import IntegrationsWorld
 from tests.support.shared import FakeClock, InMemoryIdempotency, RecordingEvents
 from tests.support.usecases import FakeWorkflow, InMemoryUseCaseRepository
 
@@ -66,6 +67,7 @@ class ApiWorld:
         )
         self.ledger = InMemoryLedger()
         self.findings = InMemoryFindings()
+        self.integrations = IntegrationsWorld(self.clock)
         deps = ApiDeps(
             tenant=TENANT,
             environment="test",
@@ -75,6 +77,9 @@ class ApiWorld:
             projects=FakeProjects(make_project("shop"), billing),
             ledger=self.ledger,
             findings=self.findings,
+            integrations=self.integrations.integration_service,
+            workflows=self.integrations.workflow_service,
+            channels_url="https://channels.test",
             authenticate=self.authenticate,
             login=self.login,
             token_totals=lambda: [{"model": "fake-model", "tokens": 1200}],

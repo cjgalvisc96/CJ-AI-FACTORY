@@ -21,6 +21,7 @@ ingress:
   className: alb
   host: factory.example.com
   channelsHost: channels.example.com
+  scheme: https
   annotations: {}
 
 namespaces:
@@ -51,6 +52,7 @@ workers:
   ops: { serviceAccount: ops-triage, queue: ops-findings, agent: true, secrets: [database] }
   approval: { serviceAccount: approval, queue: approval-requests, agent: false, secrets: [] }
   workflow-starter: { serviceAccount: workflow-starter, queue: usecase-intake, agent: false, secrets: [] }
+  integrations: { serviceAccount: integrations, queue: integration-events, agent: false, secrets: [] }
 
 workerResources:
   requests: { cpu: 25m, memory: 160Mi }
@@ -62,6 +64,12 @@ autoscaling:
   maxReplicas: 4
   queueLength: 2
   accountId: ""
+
+# Integrations: connections to other systems, and the worker that runs workflows over them.
+integrations:
+  secretsPrefix: factory-integrations/dev
+  # emulator only: lets a workflow reach an in-cluster system such as the local Git server.
+  allowPrivateAddresses: false
 
 sandbox:
   deadlineSeconds: 1500
