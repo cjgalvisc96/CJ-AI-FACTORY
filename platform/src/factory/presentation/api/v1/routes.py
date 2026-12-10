@@ -22,9 +22,9 @@ def build_router(deps: ApiDeps) -> APIRouter:
 
     # --- session ----------------------------------------------------------------------------
 
-    @router.post("/auth/login")
-    def login(body: schemas.LoginRequest) -> dict[str, Any]:
-        return deps.login(body.email, body.password)
+    @router.get("/auth/config")
+    def sign_in() -> dict[str, str]:
+        return deps.sign_in
 
     @router.get("/me")
     def me(user: Principal = Depends(principal)) -> dict[str, Any]:

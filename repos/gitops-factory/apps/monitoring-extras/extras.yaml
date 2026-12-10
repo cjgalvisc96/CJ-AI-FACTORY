@@ -23,6 +23,19 @@ spec:
     - { secretKey: username, remoteRef: { key: factory/dev/grafana, property: username } }
     - { secretKey: password, remoteRef: { key: factory/dev/grafana, property: password } }
 ---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: grafana-sso
+  namespace: monitoring
+spec:
+  refreshInterval: 5m
+  secretStoreRef: { kind: ClusterSecretStore, name: factory-aws }
+  target: { name: grafana-sso }
+  data:
+    - { secretKey: clientId, remoteRef: { key: factory/dev/grafana-sso, property: clientId } }
+    - { secretKey: clientSecret, remoteRef: { key: factory/dev/grafana-sso, property: clientSecret } }
+---
 apiVersion: v1
 kind: ConfigMap
 metadata:

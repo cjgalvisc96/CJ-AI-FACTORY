@@ -1,25 +1,22 @@
-import { useState, type FormEvent } from "react";
-import { api } from "../api";
+import { useState } from "react";
+import { session } from "../api";
 import { Problem } from "../ui";
 
-export function Login({ onDone }: { onDone: () => void }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+export function Login({ problem }: { problem: string | null }) {
+  const [error, setError] = useState(problem);
+  const [leaving, setLeaving] = useState(false);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    try {
-      await api.login(email, password);
-      onDone();
-    } catch (e) {
+  const signIn = () => {
+    setLeaving(true);
+    session.begin().catch((e) => {
+      setLeaving(false);
       setError(e instanceof Error ? e.message : String(e));
-    }
+    });
   };
 
   return (
     <div className="login">
-      <form onSubmit={submit}>
+      <form onSubmit={(event) => (event.preventDefault(), signIn())}>
         <div className="brand">
           <span className="mark">
             <span />
@@ -28,20 +25,12 @@ export function Login({ onDone }: { onDone: () => void }) {
           </span>
           <div>
             <b>CJ AI Factory</b>
-            <small>Sign in with your factory account</small>
+            <small>One account for the factory and its tools</small>
           </div>
         </div>
-        <label>
-          E-mail
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus required />
-        </label>
-        <label>
-          Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </label>
         <Problem message={error} />
-        <button className="primary" type="submit">
-          Sign in
+        <button className="primary" type="submit" disabled={leaving} autoFocus>
+          Sign in with single sign-on
         </button>
       </form>
     </div>

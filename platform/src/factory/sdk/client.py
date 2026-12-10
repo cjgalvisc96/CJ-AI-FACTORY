@@ -1,5 +1,7 @@
 """Python SDK for the factory API. The CLI is a thin shell around this client."""
 
+import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -9,6 +11,10 @@ class FactoryError(Exception):
     def __init__(self, status: int, message: str) -> None:
         super().__init__(f"{status}: {message}")
         self.status, self.message = status, message
+
+
+def _reason(answer: dict[str, Any]) -> str:
+    return str(answer.get("error_description") or answer.get("error") or "sign-in was refused")
 
 
 class FactoryClient:
@@ -31,9 +37,71 @@ class FactoryClient:
             raise FactoryError(response.status_code, message)
         return response.json()
 
-    def login(self, email: str, password: str) -> str:
-        result = self._call("POST", "/auth/login", {"email": email, "password": password})
-        self.token = result.get("idToken") or result["accessToken"]
+    def _sign_in(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Where the API says to sign in, and the endpoints that issuer publishes."""
+        config = self._call("GET", "/auth/config")
+        discovery = self._http.get(f"{config['issuer']}/.well-known/openid-configuration")
+        if discovery.status_code >= 400:
+            raise FactoryError(discovery.status_code, "the single sign-on is not answering")
+        return config, discovery.json()
+
+    def _grant(self, endpoint: str, form: dict[str, str]) -> dict[str, Any]:
+        response = self._http.post(endpoint, data=form)
+        try:
+            body = response.json()
+        except ValueError:
+            body = {"error": response.text}
+        return {"status": response.status_code, **body}
+
+    def login_as_client(self, client_id: str, client_secret: str) -> str:
+        """Sign in as a program (client credentials); the token is used for later calls."""
+        _, endpoints = self._sign_in()
+        result = self._grant(
+            endpoints["token_endpoint"],
+            {
+                "grant_type": "client_credentials",
+                "client_id": client_id,
+                "client_secret": client_secret,
+            },
+        )
+        return self._accept(result)
+
+    def login_on_device(
+        self,
+        announce: Callable[[str, str], None],
+        wait: Callable[[float], None] = time.sleep,
+    ) -> str:
+        """Sign in as a person from a terminal: `announce` gets the address to open and the
+        code to confirm there; this returns once they have approved it in a browser."""
+        config, endpoints = self._sign_in()
+        client_id = config["cliClientId"]
+        device = self._grant(endpoints["device_authorization_endpoint"], {"client_id": client_id})
+        if device["status"] >= 400:
+            raise FactoryError(device["status"], _reason(device))
+        announce(
+            device.get("verification_uri_complete") or device["verification_uri"],
+            device["user_code"],
+        )
+        interval = float(device.get("interval", 5))
+        while True:
+            wait(interval)
+            result = self._grant(
+                endpoints["token_endpoint"],
+                {
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                    "client_id": client_id,
+                    "device_code": device["device_code"],
+                },
+            )
+            if result.get("error") == "slow_down":
+                interval += 5
+            elif result.get("error") != "authorization_pending":
+                return self._accept(result)
+
+    def _accept(self, result: dict[str, Any]) -> str:
+        if result["status"] >= 400 or "access_token" not in result:
+            raise FactoryError(result["status"], _reason(result))
+        self.token = str(result["access_token"])
         return self.token
 
     def me(self) -> dict[str, Any]:

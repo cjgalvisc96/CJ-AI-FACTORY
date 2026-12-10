@@ -90,28 +90,20 @@ class TestAuthentication:
         assert client.get("/api/v1/me", headers=ADMIN).json()["admin"] is True
 
 
-class TestLogin:
-    def test_returns_the_tokens_of_the_identity_provider(self, client):
-        response = client.post(
-            "/api/v1/auth/login", json={"email": "ana@x.test", "password": "correct"}
-        )
+class TestSignIn:
+    def test_anyone_can_ask_where_to_sign_in(self, client):
+        response = client.get("/api/v1/auth/config")
 
         assert response.status_code == 200
-        assert response.json() == {"accessToken": "ana-token", "idToken": None, "expiresIn": 3600}
+        assert response.json() == {"issuer": "https://sso.test/realms/factory", "clientId": "gui"}
 
-    def test_wrong_credentials_are_forbidden(self, client):
+    def test_passwords_are_not_accepted_by_the_api(self, client):
         response = client.post("/api/v1/auth/login", json={"email": "ana@x.test", "password": "x"})
 
-        assert error(response) == (403, "ForbiddenError")
-        assert response.json()["message"] == "wrong e-mail or password"
-
-    def test_an_incomplete_body_is_unprocessable(self, client):
-        assert client.post("/api/v1/auth/login", json={"email": "ana@x.test"}).status_code == 422
+        assert response.status_code in (404, 405)
 
     def test_other_domain_errors_are_bad_requests(self, client):
-        response = client.post(
-            "/api/v1/auth/login", json={"email": "down@x.test", "password": "correct"}
-        )
+        response = client.get("/api/v1/me", headers={"Authorization": "Bearer down"})
 
         assert error(response) == (400, "RetryableError")
 

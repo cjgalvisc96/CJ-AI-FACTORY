@@ -21,7 +21,10 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (expected '$3', got '$2
 
 secret() { AWS_ACCESS_KEY_ID="$(jq -r .access_key_id ".local/creds/$1.json")" AWS_SECRET_ACCESS_KEY="$(jq -r .secret_access_key ".local/creds/$1.json")" \
   aws secretsmanager get-secret-value --secret-id "$2" --query SecretString --output text; }
-login() { curl -s "$API/auth/login" -H 'Content-Type: application/json' -d "$(jq -n --arg e "$1" --arg p "$FACTORY_PASSWORD" '{email:$e,password:$p}')" | jq -r .idToken; }
+# People sign in at the single sign-on in a browser. The emulator's realm has one extra client
+# that trades a password for a token, so this script can act as several of them.
+sso_token() { curl -s "$SSO/protocol/openid-connect/token" -d client_id="$1" "${@:2}" | jq -r '.access_token // empty'; }
+login() { sso_token factory-dev-e2e -d grant_type=password -d scope=openid --data-urlencode "username=$1" --data-urlencode "password=$FACTORY_PASSWORD"; }
 api()  { local method="$1" path="$2"; shift 2; curl -s -X "$method" "$API$path" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$@"; }
 code() { local method="$1" path="$2"; shift 2; curl -s -o /dev/null -w '%{http_code}' -X "$method" "$API$path" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$@"; }
 # until <seconds> <description> <command...>: polls until the command prints "true".
@@ -87,9 +90,23 @@ step "2. Identity and authorisation"
 api_up() { [ "$(curl -s -o /dev/null -w '%{http_code}' "$API/me")" != "000" ] && echo true; }
 until_true 300 "the API answers" api_up
 TOKEN=""; check "a request without a token is refused" "$(code GET /me)" 403
+SSO="$(curl -s "$API/auth/config" | jq -r .issuer)"
+check "the API says where to sign in" "$(curl -s "$SSO/.well-known/openid-configuration" | jq -r .issuer)" "$SSO"
+check "the API takes no passwords itself" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/auth/login" -H 'Content-Type: application/json' -d '{"email":"admin@factory.local","password":"x"}')" 404
 ADMIN="$(login admin@factory.local)"; VIEWER="$(login viewer@factory.local)"
 TOKEN="$VIEWER"
 check "a viewer signs in" "$(api GET /me | jq -r .admin)" false
+check "the viewer is known by e-mail and group" "$(api GET /me | jq -c '[.id, .groups]')" '["viewer@factory.local",["viewers"]]'
+kc="$(secret shared-tooling shared/keycloak/admin)"
+TOKEN="$(curl -s "${SSO%/realms/*}/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli --data-urlencode "username=$(jq -r .username <<<"$kc")" --data-urlencode "password=$(jq -r .password <<<"$kc")" | jq -r .access_token)"
+check "a token from another realm is refused" "$(code GET /me)" 403
+m2m="$(secret factory-dev factory/dev/api-client)"
+TOKEN="$(sso_token "$(jq -r .client_id <<<"$m2m")" -d grant_type=client_credentials --data-urlencode "client_secret=$(jq -r .client_secret <<<"$m2m")")"
+check "a program signs in with client credentials" "$(api GET /me | jq -r .id)" "service-account-factory-dev-api-client"
+check "Argo CD signs people in through the same realm" "$(curl -s http://argocd.cjf.localtest.me/api/v1/settings | jq -r .oidcConfig.issuer)" "$SSO"
+check "Gitea offers the same sign-in" "$(curl -s "$GITEA/user/login" | grep -c 'oauth2/keycloak')" 1
+check "Grafana offers the same sign-in" "$(curl -s http://grafana.cjf.localtest.me/login | grep -c 'generic_oauth')" 1
+TOKEN="$VIEWER"
 check "a viewer cannot engage the kill switch" "$(code PUT /admin/kill-switch -d '{"on":true}')" 403
 TOKEN="$ADMIN"
 check "an admin signs in" "$(api GET /me | jq -r .admin)" true

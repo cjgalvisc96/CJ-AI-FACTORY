@@ -15,11 +15,12 @@ flowchart TB
   subgraph hub[shared-tooling 000000000000]
     HUB[EKS hub] --- ARGO[Argo CD]
     HUB --- GITEA[Gitea + Actions runner]
+    HUB --- SSO[Keycloak single sign-on]
     ECR[(ECR)]
   end
   subgraph fdev[factory-dev 200000000001]
     F[EKS factory-dev<br/>API, GUI, agents, sandboxes]
-    AWS1[Step Functions, EventBridge, SQS,<br/>DynamoDB, Aurora, S3, Cognito,<br/>Verified Permissions, Bedrock]
+    AWS1[Step Functions, EventBridge, SQS,<br/>DynamoDB, Aurora, S3,<br/>Verified Permissions, Bedrock]
   end
   subgraph nonprod[app-nonprod 300000000001]
     N[EKS app-nonprod<br/>demo-dev, demo-test, demo-staging]

@@ -19,7 +19,9 @@ Everything is OpenTofu, driven by Terragrunt. Modules know nothing about environ
 | `factory-messaging` | EventBridge bus and rules, SQS queues with dead-letter queues, the Step Functions state machine |
 | `factory-data` | DynamoDB table, Aurora Serverless, artifact and audit buckets |
 | `factory-secrets` | Secrets Manager entries read by External Secrets |
-| `cognito` | user pool, groups, app client |
+| `keycloak` | the single sign-on on the hub and its database |
+| `keycloak-realm` | the realm, the groups and the clients of Argo CD and Gitea |
+| `keycloak-clients` | one environment's clients (GUI, CLI, programs, Grafana) and the audience its API accepts |
 | `verified-permissions` | policy store, schema and Cedar policies |
 | `bedrock` | model configuration, the price list shown in Insights, and guardrail |
 | `pod-identity` | one IAM role per ServiceAccount, with EKS Pod Identity associations |

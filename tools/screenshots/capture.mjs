@@ -49,7 +49,7 @@ async function seedIntegrations(page) {
   const gitea = (method, path, data) => page.request.fetch(`${GITEA}/api/v1${path}`, { method, headers: { Authorization: basic }, data });
   const tokenName = `screenshots-${Date.now()}`;
   const pat = (await (await gitea("POST", `/users/${env.GITEA_USER}/tokens`, { name: tokenName, scopes: ["write:issue", "read:repository"] })).json()).sha1;
-  const token = await page.evaluate(() => sessionStorage.getItem("factory.token"));
+  const token = await page.evaluate(() => JSON.parse(sessionStorage.getItem("factory.session")).access);
   const api = async (method, path, data) => {
     const response = await page.request.fetch(`${FACTORY}/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}` }, data });
     return response.status() === 204 ? null : response.json();
@@ -79,11 +79,20 @@ async function seedIntegrations(page) {
 await group("gui", async () => {
   const page = await session();
   await page.goto(FACTORY);
-  await page.waitForSelector("input[type=email]");
+  await page.waitForSelector(".login button");
   await shot(page, "gui-login");
-  await page.fill("input[type=email]", env.FACTORY_EMAIL);
-  await page.fill("input[type=password]", env.FACTORY_PASSWORD);
-  await page.click("button[type=submit]");
+  if (env.FIXTURES) {
+    // No single sign-on to visit: hand the page a session and let the mocked API answer.
+    await page.evaluate(() => sessionStorage.setItem("factory.session", JSON.stringify({ access: "preview", expires: Date.now() + 3600e3 })));
+    await page.reload();
+  } else {
+    await page.click(".login button");
+    await page.waitForSelector("#kc-login");
+    await shot(page, "sso-login");
+    await page.fill("#username", env.FACTORY_EMAIL);
+    await page.fill("#password", env.FACTORY_PASSWORD);
+    await page.click("#kc-login");
+  }
   await page.waitForSelector(".worklist .item");
   await page.waitForSelector(".track");
   await shot(page, "gui-work");
@@ -95,7 +104,7 @@ await group("gui", async () => {
 
   // The request that travelled furthest has the richest pipeline; one that waits shows a decision.
   const [detail, waiting] = await page.evaluate(async () => {
-    const token = sessionStorage.getItem("factory.token");
+    const token = JSON.parse(sessionStorage.getItem("factory.session")).access;
     const list = await (await fetch("/api/v1/usecases", { headers: { Authorization: `Bearer ${token}` } })).json();
     const rank = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REJECTED", "FAILED", "RELEASING", "MONITORING"];
     const open = (u) => u.waitingForApproval && !["REJECTED", "FAILED", "MONITORING"].includes(u.status);

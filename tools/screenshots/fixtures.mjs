@@ -96,7 +96,7 @@ const routes = {
 export async function mock(context) {
   await context.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
-    if (path === "/auth/login") return route.fulfill({ json: { accessToken: "preview", idToken: "preview" } });
+    if (path === "/auth/config") return route.fulfill({ json: { issuer: "http://sso.invalid/realms/factory", clientId: "preview" } });
     if (path.startsWith("/usecases/")) return route.fulfill({ json: { ...detail, ...(useCases.find((u) => path.endsWith(u.id)) ?? {}), ...(path.endsWith(detail.id) ? {} : { runs: detail.runs.slice(0, 2), gates: [], timeline: detail.timeline.slice(0, 4) }) } });
     return routes[path] ? route.fulfill({ json: routes[path] }) : route.fulfill({ status: 404, json: { message: "not in fixtures" } });
   });

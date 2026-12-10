@@ -4,7 +4,6 @@ gui: { image: { digest: "__GUI_DIGEST__" } }
 aws:
   region: us-east-1
   endpointUrl: http://floci.cjf.localtest.me:4566   # emulator only
-  emulatorAccountId: "200000000001"                # emulator only
 ingress:
   host: factory.cjf.localtest.me
   channelsHost: channels.cjf.localtest.me

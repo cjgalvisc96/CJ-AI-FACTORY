@@ -63,9 +63,10 @@ function Rail({ me, active, onSignOut }: { me: Me; active: string; onSignOut: ()
 }
 
 export function App() {
-  const [route, go] = useRoute();
+  const [route] = useRoute();
   const [me, setMe] = useState<Me | null>(null);
   const [checked, setChecked] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const load = () =>
     api
@@ -79,12 +80,14 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = initialTheme();
-    if (session.get()) void load();
-    else setChecked(true);
+    void session
+      .complete()
+      .catch((e) => setProblem(e instanceof Error ? e.message : String(e)))
+      .then(() => (session.signedIn() ? load() : setChecked(true)));
   }, []);
 
   if (!checked) return null;
-  if (!me) return <Login onDone={load} />;
+  if (!me) return <Login problem={problem} />;
 
   const selected = route.startsWith("/usecases/") ? route.slice("/usecases/".length) : null;
   const first = "/" + (route.split("/")[1] ?? "");
@@ -111,11 +114,7 @@ export function App() {
       <Rail
         me={me}
         active={section}
-        onSignOut={() => {
-          session.clear();
-          setMe(null);
-          go("/");
-        }}
+        onSignOut={() => void session.end()}
       />
       <main>{view}</main>
     </div>

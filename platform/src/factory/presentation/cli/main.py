@@ -1,6 +1,7 @@
 """`factory`: command-line client for the factory API.
 
-Configuration: FACTORY_URL, and either FACTORY_TOKEN or FACTORY_EMAIL + FACTORY_PASSWORD."""
+Configuration: FACTORY_URL, and either FACTORY_TOKEN (see `factory login`) or, for programs,
+FACTORY_CLIENT_ID + FACTORY_CLIENT_SECRET."""
 
 import json
 import os
@@ -20,11 +21,26 @@ def client() -> FactoryClient:
         os.environ.get("FACTORY_TOKEN"),
     )
     if not c.token:
-        email, password = os.environ.get("FACTORY_EMAIL"), os.environ.get("FACTORY_PASSWORD")
-        if not email or not password:
-            raise typer.BadParameter("set FACTORY_TOKEN, or FACTORY_EMAIL and FACTORY_PASSWORD")
-        c.login(email, password)
+        client_id = os.environ.get("FACTORY_CLIENT_ID")
+        client_secret = os.environ.get("FACTORY_CLIENT_SECRET")
+        if not client_id or not client_secret:
+            raise typer.BadParameter(
+                'set FACTORY_TOKEN (export FACTORY_TOKEN="$(factory login)"), '
+                "or FACTORY_CLIENT_ID and FACTORY_CLIENT_SECRET"
+            )
+        c.login_as_client(client_id, client_secret)
     return c
+
+
+@app.command()
+def login() -> None:
+    """Sign in through the single sign-on in a browser and print a token for FACTORY_TOKEN."""
+    c = FactoryClient(os.environ.get("FACTORY_URL", "http://factory.cjf.localtest.me"))
+    typer.echo(
+        c.login_on_device(
+            lambda address, code: typer.echo(f"Open {address} and confirm code {code}", err=True)
+        )
+    )
 
 
 def show(value: Any) -> None:

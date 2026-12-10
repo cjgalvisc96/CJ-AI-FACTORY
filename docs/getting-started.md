@@ -36,15 +36,17 @@ After step 7 Argo CD installs the add-ons and the factory; give it a few minutes
 
 | What | URL | Sign in |
 |------|-----|---------|
-| Factory GUI | <http://factory.cjf.localtest.me> | `admin@factory.local`, password in `.local/users.env` |
-| Gitea | <http://gitea.cjf.localtest.me> | secret `shared/gitea/admin` (shared-tooling account) |
-| Argo CD | <http://argocd.cjf.localtest.me> | user `admin`, secret `shared/argocd/admin` |
-| Grafana | <http://grafana.cjf.localtest.me> | secret `factory/dev/grafana` (factory-dev account) |
+| Factory GUI | <http://factory.cjf.localtest.me> | single sign-on |
+| Gitea | <http://gitea.cjf.localtest.me> | single sign-on ("Sign in with keycloak") |
+| Argo CD | <http://argocd.cjf.localtest.me> | single sign-on ("Log in via Keycloak") |
+| Grafana | <http://grafana.cjf.localtest.me> | single sign-on ("Sign in with Keycloak") |
+| Keycloak | <http://sso.cjf.localtest.me> | administration console: secret `shared/keycloak/admin` (shared-tooling account) |
 | Demo app | `http://demo-<env>.cjf.localtest.me` | none |
 
 `*.localtest.me` is a public DNS name that resolves to `127.0.0.1`; Floci routes by host name.
 
-Three demo users are created, all with the same generated password:
+One account opens all of them: sign in once as `admin@factory.local` with the password in
+`.local/users.env`. Three demo users are created in Keycloak, all with that password:
 
 | User | Groups | Can |
 |------|--------|-----|
@@ -52,7 +54,8 @@ Three demo users are created, all with the same generated password:
 | `approver@factory.local` | approvers | decide every gate except release to prod |
 | `viewer@factory.local` | viewers | read and submit |
 
-To read a secret:
+Each tool also keeps a local administrator for break-glass (`shared/gitea/admin`,
+`shared/argocd/admin`, `factory/dev/grafana`). To read a secret:
 
 ```bash
 export AWS_ENDPOINT_URL=http://localhost:4566 AWS_DEFAULT_REGION=us-east-1

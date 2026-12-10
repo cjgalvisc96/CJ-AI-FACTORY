@@ -61,3 +61,4 @@ nav:
       - adr/0006-release-by-git.md
       - adr/0007-local-emulation.md
       - adr/0008-outbound-integrations.md
+      - adr/0009-keycloak-single-sign-on.md

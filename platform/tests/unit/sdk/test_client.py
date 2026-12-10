@@ -15,7 +15,8 @@ class Server:
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        status, body = self.responses.get((request.method, request.url.path), (200, {}))
+        answer = self.responses.get((request.method, request.url.path), (200, {}))
+        status, body = answer.pop(0) if isinstance(answer, list) else answer
         if isinstance(body, str):
             return httpx.Response(status, text=body)
         return httpx.Response(status, json=body)
@@ -50,20 +51,6 @@ def test_without_a_token_no_authorization_header_is_sent():
     client.use_cases()
 
     assert "authorization" not in server.last.headers
-
-
-def test_login_stores_the_access_token_for_later_calls():
-    client, server = make_client(
-        {("POST", "/api/v1/auth/login"): (200, {"accessToken": "fresh"})}, token=None
-    )
-
-    assert client.login("ana@x.test", "pw") == "fresh"
-    assert server.last_body == {"email": "ana@x.test", "password": "pw"}
-
-    client.me()
-
-    assert client.token == "fresh"
-    assert server.last.headers["authorization"] == "Bearer fresh"
 
 
 def test_submit_returns_the_new_use_case_id():
@@ -179,35 +166,120 @@ def test_an_error_that_is_not_json_carries_the_text():
     assert (raised.value.status, raised.value.message) == (502, "Bad Gateway")
 
 
-def test_a_failed_login_does_not_set_a_token():
+SSO = "https://sso.test/realms/factory"
+CONFIG = ("GET", "/api/v1/auth/config")
+DISCOVERY = ("GET", "/realms/factory/.well-known/openid-configuration")
+TOKEN = ("POST", "/realms/factory/token")
+DEVICE = ("POST", "/realms/factory/device")
+SIGN_IN = {
+    CONFIG: (200, {"issuer": SSO, "clientId": "gui", "cliClientId": "cli"}),
+    DISCOVERY: (
+        200,
+        {"token_endpoint": f"{SSO}/token", "device_authorization_endpoint": f"{SSO}/device"},
+    ),
+}
+
+
+def form(request):
+    return dict(pair.split("=") for pair in request.content.decode().split("&"))
+
+
+def test_a_program_signs_in_with_its_client_credentials_at_the_single_sign_on():
+    client, server = make_client({**SIGN_IN, TOKEN: (200, {"access_token": "fresh"})}, token=None)
+
+    assert client.login_as_client("ci", "s3cret") == "fresh"
+    assert str(server.last.url) == f"{SSO}/token"
+    assert form(server.last) == {
+        "grant_type": "client_credentials",
+        "client_id": "ci",
+        "client_secret": "s3cret",
+    }
+
+    client.me()
+    assert server.last.headers["authorization"] == "Bearer fresh"
+
+
+def test_refused_client_credentials_do_not_set_a_token():
     client, _ = make_client(
-        {("POST", "/api/v1/auth/login"): (403, {"message": "wrong e-mail or password"})}, token=None
+        {**SIGN_IN, TOKEN: (401, {"error": "unauthorized_client", "error_description": "no"})},
+        token=None,
     )
 
-    with pytest.raises(FactoryError, match="403: wrong e-mail or password"):
-        client.login("ana@x.test", "nope")
+    with pytest.raises(FactoryError) as raised:
+        client.login_as_client("ci", "wrong")
 
+    assert (raised.value.status, raised.value.message) == (401, "no")
     assert client.token is None
 
 
-def test_login_prefers_the_id_token_because_it_carries_email_and_groups():
+def test_sign_in_fails_clearly_when_the_single_sign_on_is_down():
+    client, _ = make_client({**SIGN_IN, DISCOVERY: (503, "down")}, token=None)
+
+    with pytest.raises(FactoryError) as raised:
+        client.login_as_client("ci", "s3cret")
+
+    assert raised.value.message == "the single sign-on is not answering"
+
+
+def test_a_person_signs_in_from_a_terminal_by_approving_a_code_in_a_browser():
+    device = {
+        "device_code": "dev-1",
+        "user_code": "ABCD-EFGH",
+        "verification_uri": f"{SSO}/device",
+        "verification_uri_complete": f"{SSO}/device?user_code=ABCD-EFGH",
+        "interval": 2,
+    }
     client, server = make_client(
-        {("POST", "/api/v1/auth/login"): (200, {"accessToken": "access", "idToken": "identity"})},
+        {
+            **SIGN_IN,
+            DEVICE: (200, device),
+            TOKEN: [
+                (400, {"error": "authorization_pending"}),
+                (400, {"error": "slow_down"}),
+                (200, {"access_token": "mine"}),
+            ],
+        },
         token=None,
     )
+    announced, waits = [], []
 
-    assert client.login("ana@x.test", "pw") == "identity"
+    token = client.login_on_device(lambda *shown: announced.append(shown), waits.append)
 
-    client.me()
-    assert server.last.headers["authorization"] == "Bearer identity"
+    assert token == client.token == "mine"
+    assert announced == [(f"{SSO}/device?user_code=ABCD-EFGH", "ABCD-EFGH")]
+    assert waits == [2.0, 2.0, 7.0]
+    assert form(server.last)["device_code"] == "dev-1"
+    assert form(server.last)["client_id"] == "cli"
 
 
-@pytest.mark.parametrize("id_token", [None, ""])
-def test_login_falls_back_to_the_access_token_without_an_id_token(id_token):
+def test_a_denied_device_sign_in_is_an_error():
+    device = {"device_code": "dev-1", "user_code": "ABCD", "verification_uri": f"{SSO}/device"}
     client, _ = make_client(
-        {("POST", "/api/v1/auth/login"): (200, {"accessToken": "access", "idToken": id_token})},
-        token=None,
+        {**SIGN_IN, DEVICE: (200, device), TOKEN: (400, {"error": "access_denied"})}, token=None
     )
+    announced = []
 
-    assert client.login("ana@x.test", "pw") == "access"
-    assert client.token == "access"
+    with pytest.raises(FactoryError) as raised:
+        client.login_on_device(lambda *shown: announced.append(shown), lambda _: None)
+
+    assert raised.value.message == "access_denied"
+    assert announced == [(f"{SSO}/device", "ABCD")]
+
+
+def test_device_sign_in_needs_a_client_that_allows_it():
+    client, _ = make_client({**SIGN_IN, DEVICE: (400, "not allowed")}, token=None)
+
+    with pytest.raises(FactoryError) as raised:
+        client.login_on_device(lambda *_: None, lambda _: None)
+
+    assert raised.value.status == 400
+    assert raised.value.message == "not allowed"
+
+
+def test_a_token_answer_without_a_token_is_refused():
+    client, _ = make_client({**SIGN_IN, TOKEN: (200, {})}, token=None)
+
+    with pytest.raises(FactoryError) as raised:
+        client.login_as_client("ci", "s3cret")
+
+    assert raised.value.message == "sign-in was refused"

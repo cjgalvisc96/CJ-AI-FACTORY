@@ -26,7 +26,7 @@ def build():  # type: ignore[no-untyped-def]
             integrations=c.integrations,
             workflows=c.workflows,
             authenticate=c.identity.authenticate,
-            login=c.identity.login,
+            sign_in=c.sign_in,
             token_totals=c.metrics.token_totals,
             usage_by_request=c.metrics.usage_by_request,
             model_prices=c.parameters["llm"].get("prices") or {},

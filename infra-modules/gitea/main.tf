@@ -26,6 +26,16 @@ variable "admin_username" {
   type    = string
   default = "factory-admin"
 }
+variable "sso_issuer" { type = string }
+variable "sso_client_id" { type = string }
+variable "sso_client_secret" {
+  type      = string
+  sensitive = true
+}
+variable "sso_admin_group" {
+  type    = string
+  default = "admins"
+}
 
 provider "helm" {
   kubernetes = {
@@ -96,16 +106,29 @@ resource "helm_release" "gitea" {
         passwordMode = "keepUpdated"
       }
       config = {
-        server     = { DOMAIN = local.host, ROOT_URL = "${local.url}/", SSH_DOMAIN = local.host }
-        database   = { DB_TYPE = "sqlite3" }
-        service    = { DISABLE_REGISTRATION = true }
-        webhook    = { ALLOWED_HOST_LIST = "*" }
-        actions    = { ENABLED = true }
-        repository = { DEFAULT_BRANCH = "main", ENABLE_PUSH_CREATE_ORG = true }
-        session    = { PROVIDER = "db" }
-        cache      = { ADAPTER = "memory" }
-        queue      = { TYPE = "level" }
+        server   = { DOMAIN = local.host, ROOT_URL = "${local.url}/", SSH_DOMAIN = local.host }
+        database = { DB_TYPE = "sqlite3" }
+        # People only come in through the single sign-on; the local administrator and the bot
+        # are the two accounts with a password here.
+        service       = { DISABLE_REGISTRATION = false, ALLOW_ONLY_EXTERNAL_REGISTRATION = true }
+        oauth2_client = { ENABLE_AUTO_REGISTRATION = true, USERNAME = "email", ACCOUNT_LINKING = "auto", UPDATE_AVATAR = false }
+        webhook       = { ALLOWED_HOST_LIST = "*" }
+        actions       = { ENABLED = true }
+        repository    = { DEFAULT_BRANCH = "main", ENABLE_PUSH_CREATE_ORG = true }
+        session       = { PROVIDER = "db" }
+        cache         = { ADAPTER = "memory" }
+        queue         = { TYPE = "level" }
       }
+      oauth = [{
+        name            = "keycloak"
+        provider        = "openidConnect"
+        key             = var.sso_client_id
+        secret          = var.sso_client_secret
+        autoDiscoverUrl = "${var.sso_issuer}/.well-known/openid-configuration"
+        scopes          = "openid email profile groups"
+        groupClaimName  = "groups"
+        adminGroup      = var.sso_admin_group
+      }]
       additionalConfigFromEnvs = [
         { name = "GITEA_RUNNER_REGISTRATION_TOKEN", value = random_password.runner_token.result },
       ]

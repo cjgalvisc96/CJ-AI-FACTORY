@@ -43,7 +43,6 @@ def test_defaults_describe_a_local_dev_api():
     assert (config.aws_endpoint_url, config.aws_region) == ("", "us-east-1")
     assert (config.coding_max_attempts, config.poll_seconds) == (3, 10)
     assert config.sandbox_deadline_seconds == 1500
-    assert config.emulator_account_id == ""
 
 
 def test_factory_prefixed_variables_override_defaults(monkeypatch):
@@ -60,7 +59,6 @@ def test_factory_prefixed_variables_override_defaults(monkeypatch):
     assert (config.environment, config.role) == ("prod", "worker-intake")
     assert (config.coding_max_attempts, config.poll_seconds) == (5, 0.5)
     assert config.cors_origins == ["https://gui.test"]
-    assert config.emulator_account_id == "000000000000"
 
 
 def test_shared_infrastructure_variables_are_read_without_prefix(monkeypatch):

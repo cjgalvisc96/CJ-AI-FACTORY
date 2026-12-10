@@ -5,6 +5,7 @@ Captured with Playwright from the running local factory (`task docs:screenshots`
 ## Factory GUI
 
 ![Sign in](screenshots/gui-login.png)
+![Single sign-on](screenshots/sso-login.png)
 ![Work](screenshots/gui-work.png)
 ![New request](screenshots/gui-new-request.png)
 ![A request that reached production](screenshots/gui-request.png)

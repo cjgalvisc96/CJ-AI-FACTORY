@@ -33,7 +33,7 @@ Statuses:
 | DynamoDB state | Done | |
 | Aurora Serverless for metrics | Emulated | the emulator's Postgres; scale-to-zero cannot be observed |
 | S3 artifacts and audit with object lock | Emulated | object-lock enforcement by the emulator was not verified |
-| Cognito sign-in and groups | Emulated | server-side admin sign-in; see below |
+| Cognito sign-in and groups | Replaced | Keycloak is the single sign-on for the factory, Gitea, Argo CD and Grafana ([ADR 0009](adr/0009-keycloak-single-sign-on.md)); plain HTTP locally |
 | Verified Permissions with Cedar | Done | policies are evaluated by the emulator |
 | Secrets Manager with External Secrets | Done | |
 | KEDA scale on queue depth | Done | |
@@ -96,9 +96,9 @@ Statuses:
 
 ## Emulator differences worth knowing
 
-- Cognito's unauthenticated `InitiateAuth` and the JWKS endpoint resolve to the default
-  account. The API therefore signs in with `AdminInitiateAuth` and identifies the account when
-  fetching keys. Both are behind settings marked emulator-only.
+- The single sign-on has one extra client locally that trades a password for a token
+  (`sso_password_grant` in `infra-live/org.hcl`), so the end-to-end script can act as several
+  people without a browser.
 - ALBs are served on port 80 by host name; Services are `NodePort`.
 - Image references differ between host, pods and manifests; `scripts/images.sh` handles it.
 - No TLS locally.

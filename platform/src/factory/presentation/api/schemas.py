@@ -7,11 +7,6 @@ from factory.contexts.governance.domain.model import Gate
 from factory.contexts.usecases.domain.model import StageRun, TimelineEntry, UseCase
 
 
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
 class SubmitRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = ""

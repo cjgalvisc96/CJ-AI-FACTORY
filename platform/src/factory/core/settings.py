@@ -18,7 +18,6 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     metrics_port: int = 9090
     cors_origins: list[str] = []
-    emulator_account_id: str = ""  # emulator only; empty on AWS
     gui_url: str = ""
     channels_url: str = ""
     integration_secrets_prefix: str = "factory-integrations/dev"

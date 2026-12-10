@@ -43,6 +43,7 @@ Then open:
 | What | URL |
 |------|-----|
 | Factory GUI | <http://factory.cjf.localtest.me> (`admin@factory.local`, password in `.local/users.env`) |
+| Keycloak (single sign-on for everything below) | <http://sso.cjf.localtest.me> |
 | Gitea | <http://gitea.cjf.localtest.me> |
 | Argo CD | <http://argocd.cjf.localtest.me> |
 | Grafana | <http://grafana.cjf.localtest.me> |

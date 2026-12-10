@@ -22,7 +22,6 @@ factory.cj/environment: {{ .Values.environment }}
 - { name: AWS_DEFAULT_REGION, value: {{ .Values.aws.region | quote }} }
 {{- if .Values.aws.endpointUrl }}
 - { name: AWS_ENDPOINT_URL, value: {{ .Values.aws.endpointUrl | quote }} }
-- { name: FACTORY_EMULATOR_ACCOUNT_ID, value: {{ .Values.aws.emulatorAccountId | quote }} }
 {{- end }}
 {{- if .Values.otlpEndpoint }}
 - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ .Values.otlpEndpoint | quote }} }

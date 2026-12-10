@@ -5,6 +5,7 @@
 # Argo CD on the hub, installed by Terragrunt as a pre-GitOps add-on. It keeps the managed
 # capability's constraints on purpose (no notifications controller, no config-management
 # plugins, no Dex) so moving to the capability later changes this module and nothing else.
+# People sign in through the factory's single sign-on, which Argo CD speaks to directly.
 terraform {
   required_version = ">= 1.8"
   required_providers {
@@ -22,6 +23,12 @@ variable "git_url" { type = string }
 variable "git_org" { type = string }
 variable "git_username" { type = string }
 variable "git_password" {
+  type      = string
+  sensitive = true
+}
+variable "sso_issuer" { type = string }
+variable "sso_client_id" { type = string }
+variable "sso_client_secret" {
   type      = string
   sensitive = true
 }
@@ -131,12 +138,26 @@ resource "helm_release" "argocd" {
         "timeout.reconciliation"             = "30s"
         "application.resourceTrackingMethod" = "annotation"
         "accounts.release-agent"             = "apiKey"
+        url                                  = "http://${local.host}"
+        "oidc.config" = yamlencode({
+          name            = "Keycloak"
+          issuer          = var.sso_issuer
+          clientID        = var.sso_client_id
+          clientSecret    = "$oidc.keycloak.clientSecret"
+          requestedScopes = ["openid", "profile", "email", "groups"]
+        })
       }
       rbac = {
         # The release agent only reads application state (it never syncs or edits: Git is the write path).
-        "policy.csv" = "p, release-agent, applications, get, */*, allow\np, release-agent, projects, get, *, allow\n"
+        # People: factory administrators run Argo CD, everyone else who can sign in may look.
+        "policy.csv"     = "p, release-agent, applications, get, */*, allow\np, release-agent, projects, get, *, allow\ng, admins, role:admin\n"
+        "policy.default" = "role:readonly"
+        scopes           = "[groups]"
       }
-      secret = { argocdServerAdminPassword = bcrypt(random_password.admin.result) }
+      secret = {
+        argocdServerAdminPassword = bcrypt(random_password.admin.result)
+        extra                     = { "oidc.keycloak.clientSecret" = var.sso_client_secret }
+      }
       credentialTemplates = {
         gitea = {
           url      = "${var.git_url}/${var.git_org}"

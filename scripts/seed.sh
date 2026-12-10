@@ -2,7 +2,7 @@
 # Seeds everything that sits between "infrastructure applied" and "factory running":
 #   - the Git repositories in Gitea (this monorepo's directories become the plan's repos)
 #   - CI configuration (registry variables, signing key, status token) and the runner's token
-#   - demo sign-in users in Cognito
+#   - demo sign-in users in the single sign-on (Keycloak)
 # Idempotent. Repositories the factory writes to (demo-app, gitops-demo) are seeded once and
 # never overwritten; pass --reseed to replace them.
 set -euo pipefail
@@ -81,14 +81,19 @@ kubectl -n gitea-runner create secret generic runner-registration --from-literal
 echo "runner: registration secret applied"
 
 # --- sign-in users -----------------------------------------------------------------------------
-pool="$(as factory-dev aws ssm get-parameter --name /factory/dev/identity --query Parameter.Value --output text | jq -r .userPoolId)"
+sso="$(secret shared-tooling shared/keycloak/admin)"; SSO="$(jq -r .url <<<"$sso")"
+sso_token="$(curl -fsS "$SSO/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli \
+  --data-urlencode "username=$(jq -r .username <<<"$sso")" --data-urlencode "password=$(jq -r .password <<<"$sso")" | jq -r .access_token)"
+realm() { curl -sS -H "Authorization: Bearer $sso_token" -H 'Content-Type: application/json' -X "$1" "$SSO/admin/realms/factory$2" "${@:3}"; }
 [ -f .local/users.env ] || printf 'FACTORY_PASSWORD=%s\n' "Cj-$(openssl rand -hex 8)!" > .local/users.env
 . .local/users.env
 user() { # <email> <groups...>
-  as factory-dev aws cognito-idp admin-create-user --user-pool-id "$pool" --username "$1" --message-action SUPPRESS \
-    --user-attributes Name=email,Value="$1" Name=email_verified,Value=true >/dev/null 2>&1 || true
-  as factory-dev aws cognito-idp admin-set-user-password --user-pool-id "$pool" --username "$1" --password "$FACTORY_PASSWORD" --permanent
-  for group in "${@:2}"; do as factory-dev aws cognito-idp admin-add-user-to-group --user-pool-id "$pool" --username "$1" --group-name "$group"; done
+  local id group
+  # Answers 409 when the user exists; the password and the groups are set either way.
+  realm POST /users -o /dev/null -d "$(jq -n --arg e "$1" '{username: $e, email: $e, emailVerified: true, enabled: true, firstName: ($e | split("@")[0]), lastName: "Factory"}')"
+  id="$(realm GET "/users?exact=true&username=$1" | jq -er '.[0].id')"
+  realm PUT "/users/$id/reset-password" -d "$(jq -n --arg p "$FACTORY_PASSWORD" '{type: "password", value: $p, temporary: false}')"
+  for group in "${@:2}"; do realm PUT "/users/$id/groups/$(realm GET "/groups?exact=true&search=$group" | jq -er '.[0].id')"; done
 }
 user admin@factory.local admins approvers prod-approvers
 user approver@factory.local approvers

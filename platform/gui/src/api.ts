@@ -1,3 +1,5 @@
+import { createSession, type SignInConfig } from "./auth";
+
 export type UseCase = {
   id: string; title: string; description: string; source: string; requester: string; project: string;
   environments: string[]; status: string; stage: string | null; environment: string | null;
@@ -36,21 +38,13 @@ export type Triggers = { triggers: { key: string; label: string }[]; conditions:
 export type Delivery = { id: string; workflowId: string; workflowName: string; eventType: string; useCaseId: string; at: string; ok: boolean; steps: { integration: string; action: string; ok: boolean; detail: string }[] };
 export type Me = { id: string; groups: string[]; admin: boolean; environment: string };
 
-const TOKEN_KEY = "factory.token";
-export const session = {
-  get: () => sessionStorage.getItem(TOKEN_KEY),
-  set: (token: string) => sessionStorage.setItem(TOKEN_KEY, token),
-  clear: () => sessionStorage.removeItem(TOKEN_KEY),
-};
-
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = session.get();
+async function request<T>(method: string, path: string, body: unknown, token: string | null): Promise<T> {
   const response = await fetch(`/api/v1${path}`, {
     method,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -63,12 +57,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (response.status === 204 ? undefined : response.json()) as Promise<T>;
 }
 
+export const session = createSession(() => request<SignInConfig>("GET", "/auth/config", undefined, null));
+
+const call = async <T,>(method: string, path: string, body?: unknown) => request<T>(method, path, body, await session.token());
+
 export const api = {
-  login: async (email: string, password: string) => {
-    const result = await call<{ accessToken: string; idToken?: string }>("POST", "/auth/login", { email, password });
-    // The ID token carries the e-mail and group claims the API authorises on.
-    session.set(result.idToken ?? result.accessToken);
-  },
   me: () => call<Me>("GET", "/me"),
   useCases: () => call<UseCase[]>("GET", "/usecases"),
   useCase: (id: string) => call<Detail>("GET", `/usecases/${id}`),

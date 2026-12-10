@@ -10,6 +10,15 @@
    fenced, validated and never executed outside a sandbox.
 4. **People decide what policy reserves for them**, and every decision is recorded.
 
+## Who people are
+
+People sign in once, at Keycloak on the hub, for the factory and for Gitea, Argo CD and
+Grafana ([ADR 0009](adr/0009-keycloak-single-sign-on.md)). The browser uses the authorization
+code flow with PKCE, the command line the device flow, programs client credentials. The API
+takes no passwords and holds no rights at the identity provider: it verifies the signature,
+the issuer and that the token was issued for this environment's API, then authorises on the
+groups in the token. Access tokens last 15 minutes.
+
 ## Who can do what
 
 | Workload | Can | Cannot |

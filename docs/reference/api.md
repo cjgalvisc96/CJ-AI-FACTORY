@@ -1,11 +1,12 @@
 # HTTP API
 
-Base path `/api/v1`. All routes except sign-in need `Authorization: Bearer <ID token>`.
+Base path `/api/v1`. All routes except `/auth/config` need `Authorization: Bearer <access token>`, issued by the
+single sign-on for this environment's API.
 Bodies and responses are camelCase JSON. FastAPI serves the OpenAPI document at `/docs`.
 
 | Method | Path | Who | Does |
 |--------|------|-----|------|
-| POST | `/auth/login` | anyone | exchanges e-mail and password for tokens |
+| GET | `/auth/config` | anyone | where to sign in: the issuer and the client ids of the GUI and the CLI |
 | GET | `/me` | signed in | the caller's e-mail and groups |
 | GET | `/usecases` | signed in | list |
 | POST | `/usecases` | signed in | submit; answers `202` with the id |
@@ -41,8 +42,7 @@ read them. Tests are asynchronous because the API never calls another system its
 
 ```bash
 B=http://factory.cjf.localtest.me/api/v1
-T=$(curl -s $B/auth/login -H 'Content-Type: application/json' \
-      -d "{\"email\":\"admin@factory.local\",\"password\":\"$FACTORY_PASSWORD\"}" | jq -r .idToken)
+T=$(cd platform && uv run factory login)   # or a client-credentials token for a program
 
 curl -s $B/usecases -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
   -d '{"title":"Export orders as CSV","description":"From the orders page"}'

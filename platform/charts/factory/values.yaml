@@ -15,7 +15,6 @@ aws:
   region: us-east-1
   # Only for an emulator. On AWS leave empty: the SDKs find the regional endpoints themselves.
   endpointUrl: ""
-  emulatorAccountId: ""
 
 ingress:
   className: alb

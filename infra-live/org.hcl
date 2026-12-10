@@ -21,6 +21,10 @@ locals {
   # provider reads on every refresh. Flip to true on real AWS.
   managed_prometheus = false
 
+  # emulator only: a client that trades a password for a token, so scripts/e2e.sh can act as
+  # several people. Set to false on real AWS.
+  sso_password_grant = true
+
   hub_cluster_name = "hub"
   gitea_org        = "factory"
 }

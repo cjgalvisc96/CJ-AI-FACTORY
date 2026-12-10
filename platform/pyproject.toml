@@ -77,7 +77,6 @@ omit = [
     "*/main.py",             # process entrypoints
     "*/core/telemetry.py",   # optional OTel wiring, needs a collector
     "*/core/dbinit.py",      # one-shot migration job
-    "*/core/identity.py",    # Cognito/boto3 adapter
     "*/presentation/cli/*",  # exercised via CLI smoke
 ]
 

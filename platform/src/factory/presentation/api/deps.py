@@ -32,7 +32,8 @@ class ApiDeps:
     integrations: IntegrationService
     workflows: WorkflowService
     authenticate: Callable[[str], Principal]
-    login: Callable[[str, str], dict[str, Any]]
+    # Issuer and client ids of the single sign-on; public, the GUI and the CLI start from it.
+    sign_in: dict[str, str]
     token_totals: Callable[[], list[dict[str, Any]]]
     usage_by_request: Callable[[], list[dict[str, Any]]]
     queue_depths: Callable[[], dict[str, int]]

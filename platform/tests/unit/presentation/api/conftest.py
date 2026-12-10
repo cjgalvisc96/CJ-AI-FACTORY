@@ -82,7 +82,7 @@ class ApiWorld:
             workflows=self.integrations.workflow_service,
             channels_url="https://channels.test",
             authenticate=self.authenticate,
-            login=self.login,
+            sign_in={"issuer": "https://sso.test/realms/factory", "clientId": "gui"},
             token_totals=lambda: [{"model": "fake-model", "tokens": 1200}],
             usage_by_request=lambda: self.usage,
             model_prices={"big": {"input": 3.0, "output": 15.0}},
@@ -93,17 +93,11 @@ class ApiWorld:
 
     @staticmethod
     def authenticate(token: str) -> Principal:
+        if token == "down":
+            raise RetryableError("the identity provider is unreachable")
         if token not in PRINCIPALS:
             raise ForbiddenError("invalid token")
         return PRINCIPALS[token]
-
-    @staticmethod
-    def login(email: str, password: str) -> dict[str, Any]:
-        if email == "down@x.test":
-            raise RetryableError("the identity provider is throttling")
-        if password != "correct":
-            raise ForbiddenError("wrong e-mail or password")
-        return {"accessToken": "ana-token", "idToken": None, "expiresIn": 3600}
 
     def start(self, use_case_id: str = "uc-1", **overrides: Any) -> None:
         self.use_cases.start(make_submit(use_case_id, **overrides))

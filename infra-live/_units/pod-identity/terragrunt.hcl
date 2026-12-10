@@ -43,11 +43,6 @@ dependency "authorization" {
   mock_outputs                            = { policy_store_arn = "arn:aws:verifiedpermissions::000000000000:policy-store/mock" }
   mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
 }
-dependency "identity" {
-  config_path                             = "../identity"
-  mock_outputs                            = { user_pool_arn = "arn:aws:cognito-idp:us-east-1:000000000000:userpool/mock" }
-  mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
-}
 dependency "secrets" {
   config_path = "../secrets"
   mock_outputs = {
@@ -126,7 +121,6 @@ inputs = {
           { actions = ["states:SendTaskSuccess", "states:SendTaskFailure"], resources = ["*"] },
           { actions = ["verifiedpermissions:IsAuthorized", "verifiedpermissions:ListPolicies", "verifiedpermissions:GetPolicy", "verifiedpermissions:CreatePolicy", "verifiedpermissions:UpdatePolicy", "verifiedpermissions:DeletePolicy"],
           resources = [dependency.authorization.outputs.policy_store_arn] },
-          { actions = ["cognito-idp:AdminInitiateAuth", "cognito-idp:GetUser", "cognito-idp:AdminListGroupsForUser"], resources = [dependency.identity.outputs.user_pool_arn] },
           { actions = ["sqs:GetQueueAttributes"], resources = values(dependency.messaging.outputs.queue_arns) },
           # Write-only: the API stores integration credentials and cannot read them back.
           { actions = ["secretsmanager:CreateSecret", "secretsmanager:PutSecretValue", "secretsmanager:DeleteSecret"], resources = [local.integration_secrets] },

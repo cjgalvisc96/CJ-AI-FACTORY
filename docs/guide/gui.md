@@ -10,10 +10,17 @@ e-mail and groups) and sign-out. The colour theme follows the system setting unt
 
 ## Sign in
 
-Users are in the environment's Cognito user pool. The API performs the sign-in server-side and
-the browser keeps the ID token for the session only.
+The factory has no password form of its own. **Sign in with single sign-on** sends the
+browser to Keycloak, the same account that opens Gitea, Argo CD and Grafana; if you are
+already signed in there you come straight back. The browser keeps short-lived tokens for the
+tab only and renews them while you work. Sign-out ends the session for every tool.
 
 ![Sign in](../screenshots/gui-login.png)
+![Single sign-on](../screenshots/sso-login.png)
+
+What you may do comes from your groups in Keycloak: `viewers` read and submit, `approvers`
+decide gates outside production, `prod-approvers` decide production releases, `admins` change
+policy and connections.
 
 ## Work
 

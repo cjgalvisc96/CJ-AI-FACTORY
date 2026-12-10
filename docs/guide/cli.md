@@ -8,10 +8,14 @@ the same HTTP API as the GUI.
 ```bash
 cd platform
 export FACTORY_URL=http://factory.cjf.localtest.me
-export FACTORY_EMAIL=admin@factory.local
-export FACTORY_PASSWORD=...        # .local/users.env
+export FACTORY_TOKEN="$(uv run factory login)"   # opens nothing itself: prints an address and a code
 uv run factory --help
 ```
+
+`factory login` signs you in through the single sign-on: open the address it prints, confirm
+the code and sign in there. The token lasts 15 minutes. Programs set `FACTORY_CLIENT_ID` and
+`FACTORY_CLIENT_SECRET` instead (the client in secret `factory/<env>/api-client`) and need no
+person.
 
 | Command | Does |
 |---------|------|
@@ -27,7 +31,6 @@ uv run factory --help
 | `factory kill-switch on\|off` | stop or resume all autonomous progress (administrators) |
 | `factory metrics` | KPIs, token usage and queue depth (JSON) |
 
-`FACTORY_TOKEN` can replace e-mail and password.
 
 ## SDK
 
@@ -35,7 +38,7 @@ uv run factory --help
 from factory.sdk.client import FactoryClient
 
 client = FactoryClient("http://factory.cjf.localtest.me")
-client.login("admin@factory.local", password)
+client.login_as_client(client_id, client_secret)   # or FactoryClient(url, token)
 use_case_id = client.submit("Add CSV export", "Orders can be exported as CSV")
 for gate in client.approvals():
     if gate["canDecide"]:

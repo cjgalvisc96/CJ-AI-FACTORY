@@ -3,6 +3,8 @@
 from functools import cached_property
 from typing import Any
 
+import jwt
+
 from factory.contexts.agents.application.coding import CodingController, CodingLimits
 from factory.contexts.agents.application.intake import IntakeAgent
 from factory.contexts.agents.application.ops import OpsTriageAgent
@@ -62,7 +64,7 @@ from factory.contexts.usecases.infrastructure.adapters import (
     StepFunctionsWorkflow,
 )
 from factory.core.bridges import AgentJournal, GovernanceDirectory, RequestTitles
-from factory.core.identity import CognitoIdentity
+from factory.core.identity import OidcIdentity
 from factory.core.settings import Settings
 
 # Service account (and audit prefix) each worker role runs as.
@@ -162,15 +164,24 @@ class Container:
         )
 
     @cached_property
-    def identity(self) -> CognitoIdentity:
+    def identity(self) -> OidcIdentity:
         identity = self.parameters["identity"]
-        return CognitoIdentity(
-            identity["userPoolId"],
-            identity["guiClientId"],
-            self.settings.aws_region,
-            self.settings.aws_endpoint_url,
-            self.settings.emulator_account_id,
+        keys = jwt.PyJWKClient(identity["jwksUri"], cache_keys=True, lifespan=3600)
+        return OidcIdentity(
+            identity["issuer"],
+            identity["audience"],
+            lambda token: keys.get_signing_key_from_jwt(token).key,
         )
+
+    @cached_property
+    def sign_in(self) -> dict[str, str]:
+        """What a client needs to send a person or a program to the single sign-on."""
+        identity = self.parameters["identity"]
+        return {
+            "issuer": identity["issuer"],
+            "clientId": identity["guiClientId"],
+            "cliClientId": identity["cliClientId"],
+        }
 
     # --- agents -----------------------------------------------------------------------------
 
