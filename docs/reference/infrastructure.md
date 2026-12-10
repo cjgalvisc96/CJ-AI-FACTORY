@@ -21,7 +21,7 @@ Everything is OpenTofu, driven by Terragrunt. Modules know nothing about environ
 | `factory-secrets` | Secrets Manager entries read by External Secrets |
 | `cognito` | user pool, groups, app client |
 | `verified-permissions` | policy store, schema and Cedar policies |
-| `bedrock` | model configuration and guardrail |
+| `bedrock` | model configuration, the price list shown in Insights, and guardrail |
 | `pod-identity` | one IAM role per ServiceAccount, with EKS Pod Identity associations |
 | `observability` | log groups, alarms, dashboards |
 | `floci-substrate` | the local emulator container and network. Local only |
@@ -80,5 +80,5 @@ State is one S3 bucket per account with native lock files.
 | rule `alerts`, `native-findings` → queue `ops-findings` | `alert.fired` and AWS security or alarm events |
 | queues `agent-tasks-<agent>` | one per agent, each with a dead-letter queue |
 | queue `approval-requests` | gates |
-| rule `integrations` → queue `integration-events` | what happens to a request, for the workflows configured over integrations |
+| rule `integrations` → queue `integration-events` | what happens to a request, monitored messages and call transcripts, for the workflows configured over integrations |
 | state machine `<prefix>-<env>-usecase` | the workflow |

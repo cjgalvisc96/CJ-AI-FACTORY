@@ -19,6 +19,9 @@ def test_the_catalog_describes_each_kind_and_where_its_messages_come_in(client):
     catalog = {k["key"]: k for k in client.get("/api/v1/integrations/catalog", headers=ANA).json()}
 
     assert catalog["slack"]["inboundUrl"] == "https://channels.test/channels/slack"
+    assert catalog["slack"]["monitorUrl"] == "https://channels.test/channels/slack/messages"
+    assert catalog["slack"]["recordingsUrl"] == "https://channels.test/channels/slack/recordings"
+    assert (catalog["jira"]["monitorUrl"], catalog["jira"]["recordingsUrl"]) == ("", "")
     assert catalog["jira"]["inboundUrl"] == ""
     assert catalog["jira"]["actions"][0]["key"] == "create_issue"
     secret = {f["key"]: f["secret"] for f in catalog["jira"]["settings"]}
@@ -123,7 +126,7 @@ def test_triggers_and_deliveries_are_listed(client, world):
     [delivery] = client.get("/api/v1/workflows/deliveries", headers=ANA).json()
 
     assert {"key": "stage.failed", "label": "A stage failed"} in triggers["triggers"]
-    assert triggers["conditions"] == ["stage", "environment"]
+    assert triggers["conditions"] == ["stage", "environment", "channel"]
     assert delivery["workflowId"] == created.json()["id"]
     assert (delivery["ok"], delivery["eventType"], delivery["useCaseId"]) == (
         True,

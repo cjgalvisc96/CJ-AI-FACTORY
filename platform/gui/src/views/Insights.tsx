@@ -1,6 +1,6 @@
 import { api } from "../api";
 import { duration, percent, usePolled } from "../hooks";
-import { Card, Empty, Page, Problem } from "../ui";
+import { Card, Chip, Empty, Page, Problem } from "../ui";
 
 const Tile = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
   <div className="tile">
@@ -63,7 +63,12 @@ function Flow({ byStatus }: { byStatus: Record<string, number> }) {
 export function Insights() {
   const { data, error } = usePolled(api.summary, [], 8000);
   if (!data) return <Page title="Insights"><Problem message={error} /></Page>;
-  const { kpis, tokens, queues } = data;
+  const { kpis, tokens, queues, requests, currency } = data;
+  const money = (amount: number | null) => (amount == null ? "no price" : new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: amount < 1 ? 4 : 2 }).format(amount));
+  const priced = requests.filter((r) => r.cost != null);
+  const spent = priced.reduce((sum, r) => sum + (r.cost ?? 0), 0);
+  const byCost = [...requests].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1));
+  const shortModel = (id: string) => id.replace(/^(us|eu|apac|global)\./, "").replace(/^anthropic\./, "").replace(/-v\d+:\d+$/, "");
   const tokensByStage = new Map<string, number>();
   tokens.forEach((t) => tokensByStage.set(t.stage, (tokensByStage.get(t.stage) ?? 0) + t.tokensIn + t.tokensOut));
 
@@ -76,6 +81,7 @@ export function Insights() {
         <Tile label="Rework" value={percent(kpis.reworkRate)} hint="a stage ran more than once" />
         <Tile label="Change failure" value={percent(kpis.changeFailureRate)} hint="releases unhealthy or rolled back" />
         <Tile label="Tokens per use case" value={kpis.tokensPerUseCaseAvg == null ? "–" : Math.round(kpis.tokensPerUseCaseAvg).toLocaleString()} />
+        <Tile label="Model cost" value={priced.length ? money(spent) : "–"} hint={priced.length ? `${money(spent / priced.length)} per request` : "no priced model calls yet"} />
         <Tile label="Waiting for a person" value={String(kpis.waitingForApproval)} />
       </div>
       <div className="grid two">
@@ -92,6 +98,52 @@ export function Insights() {
           <Bars rows={Object.entries(queues).map(([name, depth]) => [name.replace("agent-tasks-", ""), depth])} format={String} />
         </Card>
       </div>
+      <Card title="Cost and models by request">
+        {byCost.length === 0 ? (
+          <Empty>No model calls yet.</Empty>
+        ) : (
+          <table className="costs">
+            <thead>
+              <tr>
+                <th>Request</th>
+                <th>State</th>
+                <th>Model</th>
+                <th className="num">Calls</th>
+                <th className="num">Tokens in</th>
+                <th className="num">Tokens out</th>
+                <th className="num">Cost</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byCost.map((r) =>
+                r.models.map((m, index) => (
+                  <tr key={`${r.useCaseId}-${m.model}`} className={index ? "more" : ""}>
+                    {index === 0 && (
+                      <>
+                        <td rowSpan={r.models.length}>
+                          <a href={`#/usecases/${r.useCaseId}`}>{r.title}</a>
+                          {r.models.length > 1 && <div className="muted">{money(r.cost)} in total</div>}
+                        </td>
+                        <td rowSpan={r.models.length}>
+                          <Chip value={r.status} />
+                        </td>
+                      </>
+                    )}
+                    <td title={m.model}>
+                      <code>{shortModel(m.model)}</code>
+                    </td>
+                    <td className="num">{m.calls}</td>
+                    <td className="num">{m.tokensIn.toLocaleString()}</td>
+                    <td className="num">{m.tokensOut.toLocaleString()}</td>
+                    <td className="num">{money(m.cost)}</td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        )}
+        <p className="muted">Model calls made by the agents, priced from the list configured with the models. The coding sandbox's own model calls are not metered yet, so they are not in these numbers.</p>
+      </Card>
     </Page>
   );
 }

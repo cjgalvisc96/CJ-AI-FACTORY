@@ -97,6 +97,38 @@ PARSERS = {
 }
 
 
+TRANSCRIPT_LIMIT = 30_000
+
+
+@dataclass(frozen=True)
+class Recording:
+    """A call or meeting, as its transcript. The audio itself never reaches the factory."""
+
+    channel: str
+    title: str
+    transcript: str
+    organizer: str = ""
+    participants: tuple[str, ...] = ()
+    url: str = ""
+    truncated: bool = False
+
+
+def recording_from(channel: str, payload: dict[str, Any]) -> Recording:
+    """One shape for every source: what a Teams transcript subscription, a Slack huddle
+    summary or any recorder posts once the call has been transcribed."""
+    transcript = _require(payload.get("transcript") or payload.get("text"), "transcript")
+    people = payload.get("participants")
+    return Recording(
+        channel=channel,
+        title=str(payload.get("title") or payload.get("subject") or "Call recording")[:120],
+        transcript=transcript[:TRANSCRIPT_LIMIT],
+        organizer=str(payload.get("organizer") or payload.get("sender") or ""),
+        participants=tuple(str(p) for p in people) if isinstance(people, list) else (),
+        url=str(payload.get("recordingUrl") or payload.get("url") or ""),
+        truncated=len(transcript) > TRANSCRIPT_LIMIT,
+    )
+
+
 @dataclass(frozen=True)
 class Alert:
     """One firing alert from Alertmanager."""

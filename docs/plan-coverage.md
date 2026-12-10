@@ -89,7 +89,9 @@ Statuses:
 | Quality gate with coverage ≥ 97 % | Done | |
 | Evals with golden tickets | Missing | `platform/evals` does not exist; they need a real model |
 | Integrations and workflows (Slack, Teams, Outlook, Jira, Trello, GitHub, GitLab, AWS SNS, webhook) | Done | Proven locally against the Git server's GitHub-compatible API; the other kinds are unit-tested for behaviour but not called, there is nothing local to call |
-| End-to-end script (`scripts/e2e.sh`) | Done | `task e2e`: 54 checks from sign-in to production, integrations and workflows included |
+| Monitored chat messages and call transcripts become tickets through workflows | Done | The factory receives transcripts as text; it does not fetch or transcribe recordings |
+| Cost and model per request in Insights | Partial | Agents' model calls are metered and priced from a configured list; the coding sandbox's calls are not metered |
+| End-to-end script (`scripts/e2e.sh`) | Done | `task e2e`: every guarantee from sign-in to production, integrations and workflows included |
 | Cost estimates | Missing | choices follow the plan's cost rules; no tool-based estimate was run |
 
 ## Emulator differences worth knowing

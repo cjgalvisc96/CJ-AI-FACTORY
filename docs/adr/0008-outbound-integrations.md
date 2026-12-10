@@ -35,5 +35,6 @@ part of the `agent task -> gate -> route` flow and no gate depends on them.
   containing a placeholder stays literal.
 - A workflow runs at most once per event and a failed step is recorded, not retried, because
   earlier steps have already posted. Delivery is therefore at-most-once.
-- Requests still come in through the channel adapters; an integration that also receives only
-  shows the adapter's address.
+- Everything still comes in through the channel adapters. Besides messages that open a
+  request they accept messages to monitor and call transcripts, published as
+  `message.received` and `recording.received`; only workflows consume those.

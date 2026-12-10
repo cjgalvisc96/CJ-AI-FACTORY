@@ -359,7 +359,8 @@ class WorkflowRunner:
         }
         context = {
             "title": self._requests.title(use_case_id) if use_case_id else "",
-            "summary": "",
+            # Monitored messages and transcripts carry their content as `text`.
+            "summary": str((detail.get("data") or {}).get("text", "")),
             **scalars,
             "type": event_type,
             "useCaseId": use_case_id,

@@ -102,7 +102,8 @@ resource "aws_cloudwatch_event_target" "alerts" {
 
 # What happens to a request is copied to the worker that runs the workflows people configured
 # over their integrations (post to a channel, open an issue). The worker decides which of these
-# has a workflow; the rule only keeps unrelated traffic off its queue.
+# has a workflow; the rule only keeps unrelated traffic off its queue. Messages and call
+# transcripts the channel adapters only monitor go nowhere else.
 resource "aws_cloudwatch_event_rule" "integrations" {
   name           = "${local.prefix}-integrations"
   event_bus_name = aws_cloudwatch_event_bus.this.name
@@ -112,6 +113,7 @@ resource "aws_cloudwatch_event_rule" "integrations" {
       "approval.requested", "approval.notified",
       "stage.succeeded", "stage.failed", "stage.needs_human",
       "finding.detected",
+      "message.received", "recording.received",
       "integration.test_requested", "workflow.test_requested",
     ]
   })

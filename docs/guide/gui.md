@@ -97,23 +97,34 @@ releases.
 The systems around the factory: where requests come in from and where the factory writes
 back. **Available** is the catalog; **Connected** is what an administrator has set up.
 
-| Kind | Requests come in | The factory can |
-|------|------------------|-----------------|
-| Slack | Events API | post a message |
-| Microsoft Teams | outgoing webhook | post a message |
+| Kind | Comes in | The factory can |
+|------|----------|-----------------|
+| Slack | messages (Events API), call transcripts | post a message |
+| Microsoft Teams | messages (outgoing webhook), call transcripts | post a message |
 | Outlook | inbound mail | send an e-mail (Microsoft Graph) |
 | Jira | | create an issue, comment on one |
 | Trello | | create a card |
 | GitHub | | open an issue, comment on one |
 | GitLab | | open an issue, comment on one |
 | AWS | | publish to an SNS topic, with the factory's own role |
-| Webhook | JSON | POST the event as JSON |
+| Webhook | messages and call transcripts as JSON | POST the event as JSON |
 
 ![Integrations](../screenshots/gui-integrations.png)
 
 Connecting asks for the kind's settings. Tokens, webhook addresses and client secrets go to
 Secrets Manager; the page never shows them again and can only replace them. A connection that
-also receives requests shows the address to give the other system.
+also receives shows three addresses to give the other system:
+
+| Address | What arrives | What the factory does |
+|---------|--------------|-----------------------|
+| `/channels/<kind>` | a message | opens a request, as before |
+| `/channels/<kind>/messages` | a message to monitor | starts nothing; workflows decide |
+| `/channels/<kind>/recordings` | the transcript of a call or meeting | starts nothing; workflows decide |
+
+All three need the channel secret and pass the input guardrail. A recording arrives as text
+(`title`, `transcript`, optional `participants`, `organizer`, `recordingUrl`): the factory
+does not download or transcribe audio, so the calling system's transcription posts here.
+Transcripts longer than 30 000 characters are cut.
 
 ![Connecting Jira](../screenshots/gui-integration-connect.png)
 
@@ -128,12 +139,18 @@ A workflow is *when this happens to a request, do these things on these integrat
 
 | Part | Choices |
 |------|---------|
-| When | a request is submitted, a decision is needed, a gate passed with a notification, a stage finished, failed or asked for a person, a request went live, was stopped or failed, a finding opened a request |
-| Only for | a stage, an environment, or both |
+| When | a message arrives in a monitored channel, a call recording is transcribed, a request is submitted, a decision is needed, a gate passed with a notification, a stage finished, failed or asked for a person, a request went live, was stopped or failed, a finding opened a request |
+| Only for | a stage, an environment, a channel |
 | Then | up to ten steps, each an action on a connected integration |
 
 Text fields take values from the event: `{{title}}`, `{{summary}}`, `{{stage}}`,
-`{{environment}}`, `{{useCaseId}}`, `{{url}}` (a link back to the request).
+`{{environment}}`, `{{useCaseId}}`, `{{url}}` (a link back to the request). Messages and calls
+also give `{{sender}}`, `{{text}}`, `{{channel}}`, `{{participants}}` and `{{recordingUrl}}`.
+
+So *when a message arrives in Slack, create an issue in Jira* is one workflow: the trigger
+"A message arrives in a monitored channel", only for channel `slack`, then the Jira action
+with `{{title}}` as summary and `{{text}}` as description. The same with the recording
+trigger turns every transcribed call into a ticket.
 
 ![Editing a workflow](../screenshots/gui-workflow-editor.png)
 
@@ -162,6 +179,12 @@ kill switch, which turns every cell to `DISABLED`.
 
 Lead time, first-pass build rate, rework, change failure rate, tokens per use case, where work
 is now, time per stage, tokens by stage and queue depth.
+
+**Cost and models by request** lists, most expensive first, every request that called a
+model: which models, how many calls, tokens in and out, and the cost. Cost is tokens times
+the price list published with the model configuration (`model_prices` in the `llm` unit, per
+million tokens); a model without a price shows *no price* and leaves the request's total
+unknown. It covers the agents' model calls. The coding sandbox's own calls are not metered yet.
 
 ![Insights](../screenshots/gui-insights.png)
 

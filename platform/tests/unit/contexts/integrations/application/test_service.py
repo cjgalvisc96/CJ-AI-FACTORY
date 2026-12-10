@@ -372,3 +372,55 @@ def test_a_requested_workflow_test_runs_it_once_with_a_sample_event(world):
     assert world.connectors.calls[0]["params"]["text"] == (
         "Test from the factory waits at release: https://factory.test"
     )
+
+
+def test_a_message_from_a_monitored_channel_becomes_a_ticket(world):
+    jira = world.integration_service.create(ADMIN, JIRA)
+    world.workflow_service.create(
+        ADMIN,
+        SaveWorkflow(
+            "Tickets from chat",
+            "message.received",
+            {"channel": "slack"},
+            [Step(jira.id, "create_issue", {})],
+        ),
+    )
+    message = {
+        "channel": "slack",
+        "sender": "U1",
+        "title": "Export fails",
+        "text": "Export fails\nsince noon",
+    }
+
+    world.runner.handle("message.received", {"id": "evt-m", "data": message})
+    world.runner.handle(
+        "message.received", {"id": "evt-n", "data": {**message, "channel": "teams"}}
+    )
+
+    [call] = world.connectors.calls
+    assert call["params"]["summary"] == "Export fails"
+    assert call["params"]["description"].startswith("Export fails\nsince noon")
+
+
+def test_a_call_transcript_becomes_a_ticket(world):
+    jira = world.integration_service.create(ADMIN, JIRA)
+    step = Step(
+        jira.id, "create_issue", {"description": "{{participants}}: {{text}} {{recordingUrl}}"}
+    )
+    world.workflow_service.create(ADMIN, SaveWorkflow("Calls", "recording.received", {}, [step]))
+    data = {
+        "channel": "teams",
+        "title": "Sync",
+        "text": "Fix checkout",
+        "participants": "ana, lead",
+        "recordingUrl": "https://c.test/1",
+    }
+
+    [delivery] = world.runner.handle("recording.received", {"id": "evt-r", "data": data})
+
+    assert delivery.ok
+    assert world.connectors.calls[0]["params"] == {
+        "summary": "Sync",
+        "description": "ana, lead: Fix checkout https://c.test/1",
+        "issue_type": "Task",
+    }

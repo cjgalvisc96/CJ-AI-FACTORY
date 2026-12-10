@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header
 from factory.contexts.governance.domain.model import Decision, GateContext, Principal
 from factory.contexts.shared.domain.errors import ForbiddenError, ValidationError
 from factory.contexts.shared.domain.stages import FACTORY_ENVIRONMENT, Stage
-from factory.contexts.usecases.application.metrics import compute_kpis
+from factory.contexts.usecases.application.metrics import compute_kpis, request_costs
 from factory.contexts.usecases.application.service import SubmitUseCase
 from factory.presentation.api import schemas
 from factory.presentation.api.deps import ApiDeps
@@ -208,6 +208,26 @@ def build_router(deps: ApiDeps) -> APIRouter:
                 "waitingForApproval": kpis.waiting_for_approval,
             },
             "tokens": deps.token_totals(),
+            "currency": deps.currency,
+            "requests": [
+                {
+                    "useCaseId": r.use_case_id,
+                    "title": r.title,
+                    "status": r.status,
+                    "cost": r.cost,
+                    "models": [
+                        {
+                            "model": m.model,
+                            "tokensIn": m.tokens_in,
+                            "tokensOut": m.tokens_out,
+                            "calls": m.calls,
+                            "cost": m.cost,
+                        }
+                        for m in r.models
+                    ],
+                }
+                for r in request_costs(use_cases, deps.usage_by_request(), deps.model_prices or {})
+            ],
             "queues": deps.queue_depths(),
         }
 

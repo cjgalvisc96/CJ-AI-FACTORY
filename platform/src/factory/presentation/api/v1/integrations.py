@@ -29,6 +29,7 @@ def _actor(user: Principal) -> Actor:
 
 
 def _kind(kind: Kind, channels_url: str) -> dict[str, Any]:
+    inbound = f"{channels_url}/channels/{kind.inbound}" if kind.inbound and channels_url else ""
     return {
         "key": kind.key,
         "label": kind.label,
@@ -38,9 +39,9 @@ def _kind(kind: Kind, channels_url: str) -> dict[str, Any]:
             {"key": a.key, "label": a.label, "fields": [asdict(f) for f in a.fields]}
             for a in kind.actions
         ],
-        "inboundUrl": f"{channels_url}/channels/{kind.inbound}"
-        if kind.inbound and channels_url
-        else "",
+        "inboundUrl": inbound,
+        "monitorUrl": f"{inbound}/messages" if inbound else "",
+        "recordingsUrl": f"{inbound}/recordings" if inbound else "",
     }
 
 

@@ -26,6 +26,9 @@ Sources: `factory.usecases`, `factory.governance`, `factory.channels`, `factory.
 | `approval.notified` | approval service | notification targets |
 | `usecase.monitoring`, `usecase.rejected`, `usecase.failed` | the workflow | workflow starter, which closes the record |
 | `alert.fired` | channel adapters | ops triage |
+| `message.received` | channel adapters | workflow worker |
+| `recording.received` | channel adapters | workflow worker |
+| `integration.test_requested`, `workflow.test_requested` | API | workflow worker |
 | `finding.detected` | ops triage | workflow starter, as a new use case |
 
 ## DynamoDB

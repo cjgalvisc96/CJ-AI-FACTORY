@@ -104,7 +104,7 @@ function Editor({ lookup, existing, onClose }: { lookup: Lookup; existing: Workf
             <Icon name="plus" size={14} /> Add a step
           </button>
           <small className="muted">
-            Use <code>{"{{title}}"}</code> <code>{"{{summary}}"}</code> <code>{"{{stage}}"}</code> <code>{"{{environment}}"}</code> <code>{"{{useCaseId}}"}</code> <code>{"{{url}}"}</code> to insert values from the event.
+            Use <code>{"{{title}}"}</code> <code>{"{{summary}}"}</code> <code>{"{{stage}}"}</code> <code>{"{{environment}}"}</code> <code>{"{{useCaseId}}"}</code> <code>{"{{url}}"}</code> to insert values from the event; messages and calls also give <code>{"{{sender}}"}</code> <code>{"{{text}}"}</code> <code>{"{{channel}}"}</code> <code>{"{{participants}}"}</code> <code>{"{{recordingUrl}}"}</code>.
           </small>
         </div>
         <Problem message={error} />

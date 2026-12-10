@@ -19,7 +19,7 @@ Bodies and responses are camelCase JSON. FastAPI serves the OpenAPI document at 
 | GET | `/policies` | signed in | Cedar policies |
 | PUT | `/policies/{id}` | admins | replace a policy statement |
 | PUT | `/admin/kill-switch` | admins | engage or release |
-| GET | `/metrics/summary` | signed in | KPIs, token usage, queue depth |
+| GET | `/metrics/summary` | signed in | KPIs, token usage, queue depth, and per request the models used with tokens and cost |
 | GET | `/integrations/catalog` | signed in | kinds of integration, their settings, actions and inbound address |
 | GET | `/integrations` | signed in | connected integrations, without credentials |
 | POST | `/integrations` | admins | connect one; secret settings go to Secrets Manager |

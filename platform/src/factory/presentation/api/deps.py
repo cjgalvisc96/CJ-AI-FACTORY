@@ -34,6 +34,10 @@ class ApiDeps:
     authenticate: Callable[[str], Principal]
     login: Callable[[str, str], dict[str, Any]]
     token_totals: Callable[[], list[dict[str, Any]]]
+    usage_by_request: Callable[[], list[dict[str, Any]]]
     queue_depths: Callable[[], dict[str, int]]
     cors_origins: tuple[str, ...] = ()
     channels_url: str = ""
+    # Per million input and output tokens, by model id, as published with the model config.
+    model_prices: dict[str, dict[str, float]] | None = None
+    currency: str = "USD"

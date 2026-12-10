@@ -34,7 +34,8 @@ class Kind:
     description: str
     settings: tuple[Field, ...]
     actions: tuple[Action, ...]
-    # Path under the channel adapters that accepts this system's messages as new requests.
+    # Name of the channel adapter that receives from this system: its messages as new
+    # requests, its messages to monitor, and the transcripts of its calls.
     inbound: str = ""
 
 
@@ -240,8 +241,10 @@ TRIGGERS: dict[str, str] = {
     "usecase.rejected": "A request was stopped",
     "usecase.failed": "A request failed",
     "finding.detected": "An alert or finding opened a request",
+    "message.received": "A message arrives in a monitored channel",
+    "recording.received": "A call recording is transcribed",
 }
-CONDITIONS = ("stage", "environment")
+CONDITIONS = ("stage", "environment", "channel")
 
 
 @dataclass

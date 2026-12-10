@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from typing import Any
 
 from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.domain.model import RunStatus, StageRun, Status, UseCase
@@ -64,3 +65,52 @@ def compute_kpis(use_cases: list[UseCase], runs_by_use_case: dict[str, list[Stag
         else None,
         waiting_for_approval=sum(u.waiting_for_approval for u in use_cases),
     )
+
+
+@dataclass(frozen=True)
+class ModelUsage:
+    model: str
+    tokens_in: int
+    tokens_out: int
+    calls: int
+    cost: float | None
+
+
+@dataclass(frozen=True)
+class RequestCost:
+    use_case_id: str
+    title: str
+    status: str
+    models: list[ModelUsage]
+
+    @property
+    def cost(self) -> float | None:
+        """Total in the price list's currency; None when any model used has no price, because
+        a partial sum would read as the whole bill."""
+        costs = [m.cost for m in self.models]
+        return None if None in costs else round(sum(c for c in costs if c is not None), 6)
+
+
+def request_costs(
+    use_cases: list[UseCase],
+    usage: list[dict[str, Any]],
+    prices: dict[str, dict[str, float]],
+) -> list[RequestCost]:
+    """What each request spent on models. `usage` is tokens per (request, model); `prices` is
+    per million input and output tokens, keyed by model id."""
+    by_request: dict[str, list[ModelUsage]] = {}
+    for row in usage:
+        price = prices.get(row["model"])
+        cost = (
+            round((row["tokensIn"] * price["input"] + row["tokensOut"] * price["output"]) / 1e6, 6)
+            if price
+            else None
+        )
+        by_request.setdefault(row["useCaseId"], []).append(
+            ModelUsage(row["model"], row["tokensIn"], row["tokensOut"], row["calls"], cost)
+        )
+    return [
+        RequestCost(u.id, u.title, u.status.value, sorted(models, key=lambda m: m.model))
+        for u in use_cases
+        if (models := by_request.get(u.id))
+    ]

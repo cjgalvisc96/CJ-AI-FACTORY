@@ -68,6 +68,7 @@ class ApiWorld:
         self.ledger = InMemoryLedger()
         self.findings = InMemoryFindings()
         self.integrations = IntegrationsWorld(self.clock)
+        self.usage: list[dict[str, Any]] = []
         deps = ApiDeps(
             tenant=TENANT,
             environment="test",
@@ -83,6 +84,8 @@ class ApiWorld:
             authenticate=self.authenticate,
             login=self.login,
             token_totals=lambda: [{"model": "fake-model", "tokens": 1200}],
+            usage_by_request=lambda: self.usage,
+            model_prices={"big": {"input": 3.0, "output": 15.0}},
             queue_depths=lambda: {"intake": 2, "approvals": 0},
             cors_origins=cors_origins,
         )

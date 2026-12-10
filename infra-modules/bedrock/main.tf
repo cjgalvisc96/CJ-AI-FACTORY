@@ -10,6 +10,11 @@ variable "small_model_id" {
   type        = string
   default     = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 }
+variable "model_prices" {
+  description = "Price per million input and output tokens, by model id, in USD. Used only to show what a request cost; billing is whatever the provider charges."
+  type        = map(object({ input = number, output = number }))
+  default     = {}
+}
 variable "daily_token_budget" {
   type    = number
   default = 2000000
@@ -71,6 +76,7 @@ resource "aws_ssm_parameter" "config" {
     guardrailVersion   = aws_bedrock_guardrail.this.version
     dailyTokenBudget   = var.daily_token_budget
     useCaseTokenBudget = var.use_case_token_budget
+    prices             = var.model_prices
   })
 }
 

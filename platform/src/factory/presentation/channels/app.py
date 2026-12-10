@@ -18,6 +18,12 @@ def create_app(service: ChannelService, shared_secret: str) -> FastAPI:
         if not shared_secret or not secret or not hmac.compare_digest(secret, shared_secret):
             raise ForbiddenError("missing or wrong channel secret")
 
+    def handshake(channel: str, payload: dict[str, Any]) -> dict[str, Any] | None:
+        # Slack's URL verification handshake carries no message.
+        if channel == "slack" and payload.get("type") == "url_verification":
+            return {"challenge": payload.get("challenge")}
+        return None
+
     @app.exception_handler(DomainError)
     async def domain_error(_: Request, error: DomainError) -> JSONResponse:
         status = (
@@ -57,9 +63,24 @@ def create_app(service: ChannelService, shared_secret: str) -> FastAPI:
         x_factory_secret: Annotated[str | None, Header()] = None,
     ) -> dict[str, Any]:
         check(x_factory_secret)
-        # Slack's URL verification handshake carries no message.
-        if channel == "slack" and payload.get("type") == "url_verification":
-            return {"challenge": payload.get("challenge")}
-        return {"id": service.ingest(channel, payload)}
+        return handshake(channel, payload) or {"id": service.ingest(channel, payload)}
+
+    @app.post("/channels/{channel}/messages", status_code=202)
+    def observe(
+        channel: str,
+        payload: dict[str, Any],
+        x_factory_secret: Annotated[str | None, Header()] = None,
+    ) -> dict[str, Any]:
+        check(x_factory_secret)
+        return handshake(channel, payload) or {"id": service.observe(channel, payload)}
+
+    @app.post("/channels/{channel}/recordings", status_code=202)
+    def recording(
+        channel: str,
+        payload: dict[str, Any],
+        x_factory_secret: Annotated[str | None, Header()] = None,
+    ) -> dict[str, Any]:
+        check(x_factory_secret)
+        return {"id": service.recording(channel, payload)}
 
     return app

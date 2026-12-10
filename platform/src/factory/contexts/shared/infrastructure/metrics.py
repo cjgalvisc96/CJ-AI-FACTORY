@@ -82,6 +82,22 @@ class PostgresMetrics:
             for r in rows
         ]
 
+    def usage_by_request(self) -> list[dict[str, Any]]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT use_case_id, model, SUM(tokens_in), SUM(tokens_out), COUNT(*) FROM token_usage GROUP BY use_case_id, model"
+            ).fetchall()
+        return [
+            {
+                "useCaseId": r[0],
+                "model": r[1],
+                "tokensIn": int(r[2]),
+                "tokensOut": int(r[3]),
+                "calls": int(r[4]),
+            }
+            for r in rows
+        ]
+
     def _execute(self, statement: LiteralString, parameters: tuple[Any, ...]) -> None:
         with psycopg.connect(self._dsn) as connection:
             connection.execute(statement, parameters)

@@ -22,9 +22,11 @@ export type Summary = {
   kpis: { total: number; byStatus: Record<string, number>; leadTimeSecondsAvg: number | null; stageSecondsAvg: Record<string, number>; firstPassImplementRate: number | null; reworkRate: number | null; changeFailureRate: number | null; tokensPerUseCaseAvg: number | null; waitingForApproval: number };
   tokens: { stage: string; model: string; tokensIn: number; tokensOut: number; calls: number }[];
   queues: Record<string, number>;
+  currency: string;
+  requests: { useCaseId: string; title: string; status: string; cost: number | null; models: { model: string; tokensIn: number; tokensOut: number; calls: number; cost: number | null }[] }[];
 };
 export type Field = { key: string; label: string; secret: boolean; required: boolean; hint: string; default: string };
-export type Kind = { key: string; label: string; description: string; settings: Field[]; actions: { key: string; label: string; fields: Field[] }[]; inboundUrl: string };
+export type Kind = { key: string; label: string; description: string; settings: Field[]; actions: { key: string; label: string; fields: Field[] }[]; inboundUrl: string; monitorUrl: string; recordingsUrl: string };
 export type Integration = { id: string; kind: string; name: string; settings: Record<string, string>; enabled: boolean; createdBy: string; createdAt: string; lastStatus: string; lastCheckedAt: string | null };
 export type IntegrationInput = { kind: string; name: string; settings: Record<string, string>; enabled: boolean };
 export type Step = { integrationId: string; action: string; params: Record<string, string> };

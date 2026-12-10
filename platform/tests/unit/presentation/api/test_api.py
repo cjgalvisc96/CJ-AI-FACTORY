@@ -617,8 +617,13 @@ def test_the_summary_combines_kpis_token_totals_and_queue_depths(world, client):
     world.clock.advance(10)
     world.use_cases.close("uc-1", Status.MONITORING, "released")
     world.open_gate("uc-2", "spec")
+    world.usage = [
+        {"useCaseId": "uc-1", "model": "big", "tokensIn": 1000, "tokensOut": 200, "calls": 2},
+        {"useCaseId": "uc-gone", "model": "big", "tokensIn": 9, "tokensOut": 9, "calls": 1},
+    ]
 
     body = client.get("/api/v1/metrics/summary", headers=ANA).json()
+    title = world.use_cases.get("uc-1").title
 
     assert body == {
         "kpis": {
@@ -633,6 +638,18 @@ def test_the_summary_combines_kpis_token_totals_and_queue_depths(world, client):
             "waitingForApproval": 1,
         },
         "tokens": [{"model": "fake-model", "tokens": 1200}],
+        "currency": "USD",
+        "requests": [
+            {
+                "useCaseId": "uc-1",
+                "title": title,
+                "status": "MONITORING",
+                "cost": 0.006,
+                "models": [
+                    {"model": "big", "tokensIn": 1000, "tokensOut": 200, "calls": 2, "cost": 0.006}
+                ],
+            }
+        ],
         "queues": {"intake": 2, "approvals": 0},
     }
 

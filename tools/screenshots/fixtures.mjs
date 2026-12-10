@@ -87,6 +87,8 @@ const routes = {
   "/metrics/summary": {
     kpis: { total: 5, byStatus: { RELEASING: 1, IMPLEMENTING: 1, SPECIFYING: 1, MONITORING: 1, REJECTED: 1 }, leadTimeSecondsAvg: 1440, stageSecondsAvg: { intake: 22, spec: 31, implement: 410, verify: 38, release: 170 }, firstPassImplementRate: 1, reworkRate: 0, changeFailureRate: 0, tokensPerUseCaseAvg: 62, waitingForApproval: 2 },
     tokens: [["intake", 40], ["spec", 96], ["implement", 61], ["verify", 52]].map(([stage, n]) => ({ stage, model: "default", tokensIn: n, tokensOut: Math.round(n / 3), calls: 2 })),
+    currency: "USD",
+    requests: useCases.slice(0, 3).map((u, i) => ({ useCaseId: u.id, title: u.title, status: u.status, cost: [0.0191, 0.0074, 0.0012][i], models: [{ model: "us.anthropic.claude-sonnet-4-5-20250929-v1:0", tokensIn: 4200 - i * 1500, tokensOut: 380 - i * 120, calls: 3 - i, cost: [0.0183, 0.0066, 0.0012][i] }, ...(i < 2 ? [{ model: "us.anthropic.claude-haiku-4-5-20251001-v1:0", tokensIn: 600, tokensOut: 40, calls: 1, cost: 0.0008 }] : [])] })),
     queues: { "agent-tasks-intake": 0, "agent-tasks-spec": 0, "agent-tasks-coding": 1, "agent-tasks-verification": 0, "agent-tasks-release": 0, "approval-requests": 0 },
   },
 };

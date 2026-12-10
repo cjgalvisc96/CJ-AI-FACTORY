@@ -28,6 +28,8 @@ def build():  # type: ignore[no-untyped-def]
             authenticate=c.identity.authenticate,
             login=c.identity.login,
             token_totals=c.metrics.token_totals,
+            usage_by_request=c.metrics.usage_by_request,
+            model_prices=c.parameters["llm"].get("prices") or {},
             queue_depths=lambda: {name: c.queue(name).depth() for name in queues},
             cors_origins=tuple(s.cors_origins),
             channels_url=s.channels_url.rstrip("/"),

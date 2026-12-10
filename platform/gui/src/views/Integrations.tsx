@@ -105,14 +105,19 @@ export function Integrations({ me }: { me: Me }) {
                     <dd>{value}</dd>
                   </div>
                 ))}
-                {kind?.inboundUrl && (
-                  <div>
-                    <dt>Requests come in at</dt>
-                    <dd>
-                      <code>{kind.inboundUrl}</code>
-                    </dd>
-                  </div>
-                )}
+                {kind?.inboundUrl &&
+                  [
+                    ["Messages that start a request", kind.inboundUrl],
+                    ["Messages to monitor", kind.monitorUrl],
+                    ["Call transcripts", kind.recordingsUrl],
+                  ].map(([label, url]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>
+                        <code>{url}</code>
+                      </dd>
+                    </div>
+                  ))}
               </dl>
               {i.lastCheckedAt && i.lastStatus !== "testing" && (
                 <p className={i.lastStatus.startsWith("failed") ? "problem" : "muted"}>
@@ -144,7 +149,7 @@ export function Integrations({ me }: { me: Me }) {
               <b>{kind.label}</b>
               <small>{kind.description}</small>
               <span className="row tight">
-                {kind.inboundUrl && <Chip value="requests in" tone="info" />}
+                {kind.inboundUrl && <Chip value="messages and calls in" tone="info" />}
                 {kind.actions.map((a) => (
                   <Chip key={a.key} value={a.label.toLowerCase()} />
                 ))}

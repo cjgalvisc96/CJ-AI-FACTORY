@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from factory.contexts.shared.domain.stages import Stage
-from factory.contexts.usecases.application.metrics import compute_kpis
+from factory.contexts.usecases.application.metrics import compute_kpis, request_costs
 from factory.contexts.usecases.domain.model import RunStatus, StageRun, Status
 from tests.support.builders import make_use_case
 from tests.support.shared import T0
@@ -104,3 +104,43 @@ def test_tokens_average_per_use_case():
     costly.spend(251)
 
     assert compute_kpis([cheap, costly], {}).tokens_per_use_case_avg == 175.5
+
+
+PRICES = {"big": {"input": 3.0, "output": 15.0}, "small": {"input": 1.0, "output": 5.0}}
+
+
+class TestRequestCosts:
+    @staticmethod
+    def usage(use_case_id, model, tokens_in, tokens_out, calls=1):
+        return {
+            "useCaseId": use_case_id,
+            "model": model,
+            "tokensIn": tokens_in,
+            "tokensOut": tokens_out,
+            "calls": calls,
+        }
+
+    def test_a_request_costs_what_each_model_it_used_charges(self):
+        usage = [self.usage("uc-1", "small", 2_000_000, 0), self.usage("uc-1", "big", 1000, 200, 3)]
+
+        [cost] = request_costs([make_use_case("uc-1", title="Export")], usage, PRICES)
+
+        assert (cost.use_case_id, cost.title, cost.status) == ("uc-1", "Export", "RECEIVED")
+        assert [(m.model, m.calls, m.cost) for m in cost.models] == [
+            ("big", 3, 0.006),
+            ("small", 1, 2.0),
+        ]
+        assert cost.cost == 2.006
+
+    def test_a_model_without_a_price_leaves_the_total_unknown_rather_than_partial(self):
+        usage = [self.usage("uc-1", "big", 1000, 0), self.usage("uc-1", "mystery", 50, 50)]
+
+        [cost] = request_costs([make_use_case("uc-1")], usage, PRICES)
+
+        assert [m.cost for m in cost.models] == [0.003, None]
+        assert cost.cost is None
+
+    def test_requests_that_called_no_model_and_usage_of_unknown_requests_are_left_out(self):
+        usage = [self.usage("uc-gone", "big", 10, 10)]
+
+        assert request_costs([make_use_case("uc-1")], usage, PRICES) == []

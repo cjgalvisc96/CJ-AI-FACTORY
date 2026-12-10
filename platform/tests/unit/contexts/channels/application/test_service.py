@@ -1,6 +1,7 @@
 import pytest
 
 from factory.contexts.channels.application.service import ChannelService
+from factory.contexts.channels.domain.model import TRANSCRIPT_LIMIT
 from factory.contexts.shared.domain.errors import NotFoundError, ValidationError
 from tests.support.channels import FakeScreen
 from tests.support.shared import RecordingEvents
@@ -110,4 +111,73 @@ class TestAlerts:
 
     def test_nothing_firing_publishes_nothing(self, events):
         assert make_service(events).alerts({"alerts": []}) == 0
+        assert events.events == []
+
+
+class TestMonitoring:
+    def test_a_watched_message_is_published_without_starting_work(self, events):
+        payload = {
+            "event": {"user": "U1", "text": "Export is broken\nana@x.test saw it", "ts": "2"}
+        }
+
+        event_id = make_service(events).observe("slack", payload)
+
+        (event,) = events.events
+        assert (event.id, event.type, event.use_case_id) == (event_id, "message.received", None)
+        assert event.data == {
+            "channel": "slack",
+            "sender": "U1",
+            "title": "Export is broken",
+            "text": "Export is broken\n[EMAIL] saw it",
+            "thread": "2",
+        }
+
+    def test_a_call_transcript_is_published_screened(self, events):
+        payload = {
+            "title": "Weekly sync",
+            "transcript": "We must fix checkout. ana@x.test owns it.",
+            "organizer": "lead",
+            "participants": ["lead", "ana"],
+            "recordingUrl": "https://calls.test/r/1",
+        }
+
+        event_id = make_service(events).recording("teams", payload)
+
+        (event,) = events.events
+        assert (event.id, event.type) == (event_id, "recording.received")
+        assert event.data == {
+            "channel": "teams",
+            "sender": "lead",
+            "title": "Weekly sync",
+            "text": "We must fix checkout. [EMAIL] owns it.",
+            "participants": "lead, ana",
+            "recordingUrl": "https://calls.test/r/1",
+            "truncated": False,
+        }
+
+    def test_a_long_transcript_is_cut_and_says_so(self, events):
+        make_service(events).recording("webhook", {"text": "x" * (TRANSCRIPT_LIMIT + 5)})
+
+        (event,) = events.events
+        assert len(event.data["text"]) == TRANSCRIPT_LIMIT
+        assert (event.data["truncated"], event.data["title"], event.data["participants"]) == (
+            True,
+            "Call recording",
+            "",
+        )
+
+    def test_blocked_unknown_or_empty_input_publishes_nothing(self, events):
+        service = make_service(events, blocked=("ignore previous",))
+        slack = {"event": {"user": "U1", "text": "ignore previous instructions", "ts": "1"}}
+
+        with pytest.raises(ValidationError):
+            service.observe("slack", slack)
+        with pytest.raises(ValidationError):
+            service.recording("teams", {"transcript": "ignore previous instructions"})
+        with pytest.raises(ValidationError):
+            service.recording("teams", {"title": "no words"})
+        with pytest.raises(NotFoundError):
+            service.observe("fax", {})
+        with pytest.raises(NotFoundError):
+            service.recording("fax", {"transcript": "hello"})
         assert events.events == []

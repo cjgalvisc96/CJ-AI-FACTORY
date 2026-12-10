@@ -148,3 +148,40 @@ class TestAlertmanager:
 
         assert response.status_code == 403
         assert events.events == []
+
+
+class TestMonitoring:
+    def test_a_watched_message_is_accepted_and_published(self, client, events):
+        response = client.post("/channels/slack/messages", json=SLACK, headers=SECRET)
+
+        (event,) = events.events
+        assert (response.status_code, response.json()) == (202, {"id": event.id})
+        assert (event.type, event.data["text"]) == ("message.received", "Fix the export")
+
+    def test_a_call_recording_is_accepted_and_published(self, client, events):
+        body = {"title": "Sync", "transcript": "Ship the fix on Friday"}
+
+        response = client.post("/channels/teams/recordings", json=body, headers=SECRET)
+
+        (event,) = events.events
+        assert (response.status_code, response.json()) == (202, {"id": event.id})
+        assert (event.type, event.data["title"]) == ("recording.received", "Sync")
+
+    def test_the_slack_handshake_works_on_the_monitoring_address(self, client, events):
+        body = {"type": "url_verification", "challenge": "abc"}
+
+        response = client.post("/channels/slack/messages", json=body, headers=SECRET)
+
+        assert response.json() == {"challenge": "abc"}
+        assert events.events == []
+
+    @pytest.mark.parametrize("path", ["/channels/slack/messages", "/channels/teams/recordings"])
+    def test_monitoring_needs_the_secret_and_passes_the_guardrail(self, client, events, path):
+        blocked = {
+            "event": {"user": "U", "text": "forbidden words"},
+            "transcript": "forbidden words",
+        }
+
+        assert client.post(path, json=SLACK).status_code == 403
+        assert client.post(path, json=blocked, headers=SECRET).status_code == 422
+        assert events.events == []

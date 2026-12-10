@@ -235,3 +235,5 @@ legend { padding: 0 6px; color: var(--muted); font-size: 12px; font-weight: 600;
 .node.when { border-style: dashed; background: none; }
 .node small { color: var(--muted); font-size: 11.5px; }
 .bad-text { color: var(--bad); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.costs td { vertical-align: top; }
