@@ -40,6 +40,7 @@ After step 7 Argo CD installs the add-ons and the factory; give it a few minutes
 | Gitea | <http://gitea.cjf.localtest.me> | single sign-on ("Sign in with keycloak") |
 | Argo CD | <http://argocd.cjf.localtest.me> | single sign-on ("Log in via Keycloak") |
 | Grafana | <http://grafana.cjf.localtest.me> | single sign-on ("Sign in with Keycloak") |
+| Kanboard (tickets) | <http://tickets.cjf.localtest.me> | secret `shared/kanboard/admin` (shared-tooling account) |
 | Keycloak | <http://sso.cjf.localtest.me> | administration console: secret `shared/keycloak/admin` (shared-tooling account) |
 | Demo app | `http://demo-<env>.cjf.localtest.me` | none |
 

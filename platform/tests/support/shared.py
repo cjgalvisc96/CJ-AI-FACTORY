@@ -91,6 +91,9 @@ class FakeMetrics:
     def record_stage(self, use_case_id: str, stage: str, outcome: str, seconds: float) -> None:
         self.stage_records.append((use_case_id, stage, outcome, seconds))
 
+    def spend(self, use_case_id: str) -> list[tuple[str, int, int]]:
+        return [(m, i, o) for u, _, m, i, o in self.token_records if u == use_case_id]
+
     def tokens_used(self, use_case_id: str | None = None) -> int:
         if use_case_id is None:
             return sum(self.spent.values())

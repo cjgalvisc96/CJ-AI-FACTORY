@@ -3,18 +3,23 @@ connects them here, through the ports each context declares for what it needs fr
 
 from typing import Any
 
-from factory.contexts.agents.domain.model import Outcome, WorkItem
+from factory.contexts.agents.domain.model import Outcome, ProjectLoad, TicketState, WorkItem
 from factory.contexts.governance.domain.ports import UseCaseFacts
-from factory.contexts.shared.application.ports import Metrics
+from factory.contexts.shared.application.ports import Clock, Metrics
 from factory.contexts.shared.domain.errors import NotFoundError
 from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.application.service import UseCaseService
-from factory.contexts.usecases.domain.model import RunStatus, StageRun
+from factory.contexts.usecases.domain.model import TERMINAL, RunStatus, StageRun, Status
 
 _RUN_STATUS = {
     Outcome.OK: RunStatus.SUCCEEDED,
     Outcome.NEEDS_HUMAN: RunStatus.NEEDS_HUMAN,
     Outcome.FAILED: RunStatus.FAILED,
+}
+_CLOSED_TICKET = {
+    Status.MONITORING: "completed",
+    Status.FAILED: "failed",
+    Status.REJECTED: "cancelled",
 }
 
 
@@ -55,8 +60,8 @@ class GovernanceDirectory:
 class AgentJournal:
     """agents -> usecases"""
 
-    def __init__(self, use_cases: UseCaseService, metrics: Metrics) -> None:
-        self._use_cases, self._metrics = use_cases, metrics
+    def __init__(self, use_cases: UseCaseService, metrics: Metrics, clock: Clock) -> None:
+        self._use_cases, self._metrics, self._clock = use_cases, metrics, clock
 
     def work_item(self, use_case_id: str) -> WorkItem:
         u = self._use_cases.get(use_case_id)
@@ -72,6 +77,39 @@ class AgentJournal:
             dict(u.facts),
             dict(u.links),
         )
+
+    def load(self, tenant_id: str, project: str) -> ProjectLoad:
+        now = self._clock.now()
+        mine = [u for u in self._use_cases.list(tenant_id, 1000) if u.project == project]
+        return ProjectLoad(
+            sum(u.status not in TERMINAL for u in mine),
+            tuple(
+                u.id
+                for u in mine
+                if (u.created_at.year, u.created_at.month) == (now.year, now.month)
+            ),
+        )
+
+    def ticket_state(self, use_case_id: str) -> TicketState | None:
+        try:
+            u = self._use_cases.get(use_case_id)
+        except NotFoundError:
+            return None
+        number = u.facts.get("ticket_number")
+        if number is None:
+            return None
+        if u.status in _CLOSED_TICKET:
+            status = _CLOSED_TICKET[u.status]
+        elif u.waiting_for_approval:
+            # A gate a person must answer: either the stage asked for help, or it is a review.
+            status = "awaiting input" if u.needs_human else "awaiting review"
+        elif u.status is Status.REVIEWING:
+            status = "awaiting tech review"
+        elif u.status in (Status.RECEIVED, Status.TRIAGING):
+            status = "queued"
+        else:
+            status = "in progress"
+        return TicketState(u.project, int(number), status)
 
     def begin(self, use_case_id: str, stage: Stage, environment: str, task_token: str) -> StageRun:
         return self._use_cases.begin_stage(use_case_id, stage, environment, task_token)

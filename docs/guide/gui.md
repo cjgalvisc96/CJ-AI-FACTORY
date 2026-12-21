@@ -43,7 +43,7 @@ The right side is the selected request.
 
 ### The track
 
-One segment per step: the four factory stages, one per release environment, and **Live**.
+One segment per step: the five factory stages, one per release environment, and **Live**.
 A filled segment is done, a moving one is being worked on, a hatched one waits for a person,
 red has failed. State is always written under the name as well. The view follows the work —
 the step that needs you, else the one running, else the furthest reached — until you click

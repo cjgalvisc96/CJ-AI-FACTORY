@@ -4,7 +4,8 @@ import pytest
 
 from factory.contexts.agents.application.ops import OpsTriageAgent
 from factory.contexts.agents.application.runner import AgentRunner
-from factory.contexts.agents.domain.model import AgentResult, Outcome
+from factory.contexts.agents.application.tickets import TicketSync
+from factory.contexts.agents.domain.model import AgentResult, Outcome, TicketState
 from factory.contexts.governance.application.service import GovernanceService
 from factory.contexts.governance.domain.model import AutonomyMode
 from factory.contexts.integrations.application.service import SaveIntegration, SaveWorkflow
@@ -13,7 +14,13 @@ from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.application.service import UseCaseService
 from factory.contexts.usecases.domain.model import Status
 from factory.presentation.workers import handlers
-from tests.support.agents import FakeJournal, FakeProjects, InMemoryFindings, InMemoryLedger
+from tests.support.agents import (
+    FakeJournal,
+    FakeProjects,
+    FakeTickets,
+    InMemoryFindings,
+    InMemoryLedger,
+)
 from tests.support.builders import TENANT, make_facts, make_project, make_reasoner, make_work
 from tests.support.governance import (
     FakeDirectory,
@@ -445,10 +452,34 @@ def test_a_factory_event_runs_the_workflows_configured_for_it(caplog):
     world.workflow_service.create(
         ADMIN, SaveWorkflow("Out", "stage.failed", {}, [Step(hook.id, "post_event", {})])
     )
-    handle = handlers.integration_events(world.runner)
+    tickets, journal = FakeTickets(), FakeJournal()
+    journal.ticket_states["uc-1"] = TicketState("shop", 7, "failed")
+    sync = TicketSync(tickets, FakeProjects(make_project()), journal)
+    handle = handlers.integration_events(world.runner, sync)
 
     handle({"detail-type": "stage.failed", "detail": {"id": "evt-1", "useCaseId": "uc-1"}})
     handle({"detail-type": "stage.succeeded"})
 
     assert [c["params"]["event"] for c in world.connectors.calls] == ["stage.failed"]
     assert "workflow ran" in caplog.text
+    assert tickets.moves == [("factory/shop", 7, "failed")]
+
+
+def test_a_tracker_that_fails_does_not_hold_the_workflows_back(caplog):
+    class BrokenSync:
+        def sync(self, use_case_id, event_type):
+            raise RuntimeError("tracker down")
+
+    world = IntegrationsWorld()
+    hook = world.integration_service.create(
+        ADMIN, SaveIntegration("webhook", "Hook", {"url": "https://in.test/x"})
+    )
+    world.workflow_service.create(
+        ADMIN, SaveWorkflow("Out", "stage.failed", {}, [Step(hook.id, "post_event", {})])
+    )
+    handle = handlers.integration_events(world.runner, BrokenSync())
+
+    handle({"detail-type": "stage.failed", "detail": {"id": "evt-1", "useCaseId": "uc-1"}})
+
+    assert len(world.connectors.calls) == 1
+    assert "could not move the ticket of uc-1" in caplog.text

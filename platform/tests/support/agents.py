@@ -3,6 +3,7 @@
 from dataclasses import replace
 from typing import Any
 
+from factory.contexts.agents.domain.harness import AppSettings
 from factory.contexts.agents.domain.model import (
     CommitStatus,
     Deployment,
@@ -10,12 +11,14 @@ from factory.contexts.agents.domain.model import (
     Finding,
     LlmReply,
     Project,
+    ProjectLoad,
     PullRequest,
     SandboxSpec,
     SandboxState,
     ScopedToken,
     Screened,
     Ticket,
+    TicketState,
     WorkItem,
 )
 from factory.contexts.shared.domain.errors import NotFoundError
@@ -71,10 +74,11 @@ class FakeTickets:
         self.created: list[dict[str, Any]] = []
         self.comments: list[tuple[str, int, str]] = []
         self.searches: list[tuple[str, str]] = []
+        self.moves: list[tuple[str, int, str]] = []
 
     def add(self, repository: str, title: str) -> Ticket:
         number = 1 + sum(len(v) for v in self.tickets.values())
-        ticket = Ticket(number, f"https://git.test/{repository}/issues/{number}", title)
+        ticket = Ticket(number, f"https://tickets.test/task/{number}", title)
         self.tickets.setdefault(repository, []).append(ticket)
         return ticket
 
@@ -92,17 +96,20 @@ class FakeTickets:
     def comment(self, repository: str, number: int, body: str) -> None:
         self.comments.append((repository, number, body))
 
+    def move(self, repository: str, number: int, status: str) -> None:
+        self.moves.append((repository, number, status))
+
 
 class FakeCodeHost:
     """Repositories, branches, pull requests, commit statuses and scoped tokens in memory.
-    Merging a pull request copies its branch onto the base, as a real host would."""
+    Merging a pull request copies its branch onto the base, as a real host would. Only a test
+    can merge (`developer_merges`): the port the factory sees has no such call."""
 
     def __init__(self, produces_merge_commits: bool = True) -> None:
         self.produces_merge_commits = produces_merge_commits
         self.minted: list[ScopedToken] = []
         self.revoked: list[ScopedToken] = []
         self.opened: list[dict[str, Any]] = []
-        self.merged: list[tuple[str, int]] = []
         self.comments: list[tuple[str, int, str]] = []
         self.writes: list[dict[str, Any]] = []
         self.diffs: dict[tuple[str, int], str] = {}
@@ -126,6 +133,17 @@ class FakeCodeHost:
         pull = replace(pull, **changes)
         self._pulls[(repository, number)] = {"pull": pull, "branch": branch, "base": base}
         return pull
+
+    def developer_merges(self, repository: str, number: int, by: str = "dana") -> None:
+        entry = self._pulls[(repository, number)]
+        entry["pull"] = replace(
+            entry["pull"],
+            merged=True,
+            open=False,
+            merge_commit_sha=f"merge-{number}" if self.produces_merge_commits else None,
+            merged_by=by,
+        )
+        self._copy_branch(repository, entry["branch"], entry["base"])
 
     def then_pull_request(self, repository: str, number: int, *states: PullRequest) -> None:
         """Later reads of the pull request return these states in turn; the last one sticks."""
@@ -178,17 +196,6 @@ class FakeCodeHost:
             if entry["pull"].merged:
                 self._copy_branch(repository, entry["branch"], entry["base"])
         return entry["pull"]
-
-    def merge(self, repository: str, number: int) -> None:
-        entry = self._pulls[(repository, number)]
-        self.merged.append((repository, number))
-        entry["pull"] = replace(
-            entry["pull"],
-            merged=True,
-            open=False,
-            merge_commit_sha=f"merge-{number}" if self.produces_merge_commits else None,
-        )
-        self._copy_branch(repository, entry["branch"], entry["base"])
 
     def diff(self, repository: str, number: int) -> str:
         return self.diffs.get((repository, number), "")
@@ -297,6 +304,18 @@ class FakeProjects:
         return list(self._projects)
 
 
+class FakeHarness:
+    """An app's settings as its repository would hold them; an Exception is raised instead."""
+
+    def __init__(self, settings: AppSettings | Exception | None = None) -> None:
+        self.value = settings
+
+    def settings(self, project: Project) -> AppSettings | None:
+        if isinstance(self.value, Exception):
+            raise self.value
+        return self.value
+
+
 class InMemoryLedger:
     def __init__(self, *records: DeploymentRecord) -> None:
         self.records = list(records)
@@ -329,8 +348,16 @@ class FakeJournal:
 
     def __init__(self, *work_items: WorkItem) -> None:
         self._work = {w.id: w for w in work_items}
+        self.loads: dict[str, ProjectLoad] = {}
+        self.ticket_states: dict[str, TicketState] = {}
         self.begun: list[tuple[str, Stage, str, str]] = []
         self.finished: list[dict[str, Any]] = []
+
+    def ticket_state(self, use_case_id: str) -> TicketState | None:
+        return self.ticket_states.get(use_case_id)
+
+    def load(self, tenant_id: str, project: str) -> ProjectLoad:
+        return self.loads.get(project, ProjectLoad(1, ()))
 
     def work_item(self, use_case_id: str) -> WorkItem:
         if use_case_id not in self._work:

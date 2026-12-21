@@ -53,9 +53,11 @@ class Reasoner:
         metrics: Metrics,
         use_case_budget: int,
         daily_budget: int,
+        prices: dict[str, dict[str, float]],
     ) -> None:
         self._llm, self._guardrail, self._audit, self._metrics = llm, guardrail, audit, metrics
         self._use_case_budget, self._daily_budget = use_case_budget, daily_budget
+        self._prices = prices
 
     def ask(
         self,
@@ -68,10 +70,12 @@ class Reasoner:
         required: tuple[str, ...],
         fallback: Callable[[], dict[str, Any]],
         tier: str = "default",
+        budget: float | None = None,
     ) -> Answer:
         """Ask for a JSON object. `fallback` is the deterministic answer used when the model's
-        reply is missing, blocked or malformed; the caller is told through `degraded`."""
-        self._check_budget(use_case_id)
+        reply is missing, blocked or malformed; the caller is told through `degraded`.
+        `budget` is what the task may spend in all, in the price list's currency."""
+        self._check_budget(use_case_id, budget)
         reply = self._llm.complete(f"{role}\n\n{UNTRUSTED_RULES}", prompt, tier=tier)
         tokens = reply.tokens_in + reply.tokens_out
         self._metrics.record_tokens(
@@ -97,7 +101,20 @@ class Reasoner:
         )
         return Answer(data if data is not None else fallback(), degraded, tokens)
 
-    def _check_budget(self, use_case_id: str) -> None:
+    def spent(self, use_case_id: str) -> float:
+        """What a use case has cost so far. Calls to a model without a price count as free:
+        the token budgets below still bound them."""
+        return sum(
+            (tokens_in * price["input"] + tokens_out * price["output"]) / 1e6
+            for model, tokens_in, tokens_out in self._metrics.spend(use_case_id)
+            if (price := self._prices.get(model))
+        )
+
+    def _check_budget(self, use_case_id: str, budget: float | None) -> None:
+        if budget is not None and (spent := self.spent(use_case_id)) >= budget:
+            raise BudgetExceededError(
+                f"use case {use_case_id} spent its budget of {budget:.2f} ({spent:.2f} so far)"
+            )
         if self._metrics.tokens_used(use_case_id) >= self._use_case_budget:
             raise BudgetExceededError(
                 f"use case {use_case_id} spent its token budget ({self._use_case_budget})"

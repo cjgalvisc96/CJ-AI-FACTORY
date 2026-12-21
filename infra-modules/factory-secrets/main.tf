@@ -1,5 +1,5 @@
 # Credentials the factory's workloads need for systems outside their own account: the Git
-# host (the only write path to the clusters) and a read-only Argo CD API token for the
+# host (the only write path to the clusters), the ticket tracker and a read-only Argo CD API token for the
 # release agent. They are stored in this account's Secrets Manager and reach pods through
 # External Secrets; nothing here is ever written to Git.
 terraform {
@@ -13,6 +13,10 @@ terraform {
 variable "environment" { type = string }
 variable "git" {
   type      = object({ url = string, org = string, username = string, password = string })
+  sensitive = true
+}
+variable "tickets" {
+  type      = object({ url = string, token = string })
   sensitive = true
 }
 variable "argocd_url" { type = string }
@@ -34,6 +38,17 @@ resource "aws_secretsmanager_secret" "git" {
 resource "aws_secretsmanager_secret_version" "git" {
   secret_id     = aws_secretsmanager_secret.git.id
   secret_string = jsonencode(var.git)
+}
+
+resource "aws_secretsmanager_secret" "tickets" {
+  name                    = "factory/${var.environment}/tickets"
+  description             = "Ticket tracker address and API token of the factory"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "tickets" {
+  secret_id     = aws_secretsmanager_secret.tickets.id
+  secret_string = jsonencode(var.tickets)
 }
 
 resource "aws_secretsmanager_secret" "argocd" {
@@ -101,4 +116,5 @@ resource "aws_secretsmanager_secret_version" "grafana" {
 }
 
 output "git_secret_arn" { value = aws_secretsmanager_secret.git.arn }
+output "tickets_secret_arn" { value = aws_secretsmanager_secret.tickets.arn }
 output "argocd_secret_arn" { value = aws_secretsmanager_secret.argocd.arn }

@@ -10,8 +10,10 @@ from factory.contexts.agents.application.intake import IntakeAgent
 from factory.contexts.agents.application.ops import OpsTriageAgent
 from factory.contexts.agents.application.reasoning import Reasoner
 from factory.contexts.agents.application.release import ReleaseAgent, ReleaseLimits
+from factory.contexts.agents.application.review import ByStage, ReviewLimits, TechReviewAgent
 from factory.contexts.agents.application.runner import Agent, AgentRunner
 from factory.contexts.agents.application.spec import SpecAgent
+from factory.contexts.agents.application.tickets import TicketSync
 from factory.contexts.agents.application.verification import VerificationAgent
 from factory.contexts.agents.infrastructure.adapters import (
     ArgoCdObserver,
@@ -20,10 +22,12 @@ from factory.contexts.agents.infrastructure.adapters import (
     GuardrailAdapter,
     HttpSmokeTester,
     RealSleeper,
+    RepositoryHarness,
     YamlProjectCatalog,
 )
 from factory.contexts.agents.infrastructure.bedrock import BedrockLlm
 from factory.contexts.agents.infrastructure.gitea import Gitea
+from factory.contexts.agents.infrastructure.kanboard import Kanboard
 from factory.contexts.agents.infrastructure.kubernetes import KubernetesSandboxes
 from factory.contexts.channels.application.service import ChannelService
 from factory.contexts.channels.infrastructure.adapters import GuardrailScreen
@@ -46,6 +50,7 @@ from factory.contexts.integrations.infrastructure.adapters import (
     SecretsManagerVault,
 )
 from factory.contexts.integrations.infrastructure.connectors import HttpConnectors
+from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.shared.infrastructure.aws import (
     DynamoIdempotency,
     EventBridgePublisher,
@@ -122,7 +127,8 @@ class Container:
                 "dbname": s.database_name,
                 "username": s.database_username,
                 "password": s.database_password,
-            }
+            },
+            self.parameters["llm"].get("prices") or {},
         )
 
     @cached_property
@@ -195,6 +201,14 @@ class Container:
         return Gitea(s.git_url, s.git_org, s.git_username, s.git_password)
 
     @cached_property
+    def tickets(self) -> Kanboard:
+        return Kanboard(self.settings.tickets_url, self.settings.tickets_token)
+
+    @cached_property
+    def ticket_sync(self) -> TicketSync:
+        return TicketSync(self.tickets, self.projects, self.journal)
+
+    @cached_property
     def ledger(self) -> DynamoDeploymentLedger:
         return DynamoDeploymentLedger(self.table)
 
@@ -204,29 +218,43 @@ class Container:
 
     @cached_property
     def agent_runner(self) -> AgentRunner:
-        return AgentRunner(
-            AgentJournal(self.use_cases, self.metrics), self.callback, self.idempotency
-        )
+        return AgentRunner(self.journal, self.callback, self.idempotency)
+
+    @cached_property
+    def journal(self) -> AgentJournal:
+        return AgentJournal(self.use_cases, self.metrics, self.clock)
+
+    @cached_property
+    def models(self) -> dict[str, str]:
+        """Model tiers an app may name in its settings, and the model each one stands for."""
+        llm = self.parameters["llm"]
+        return {"default": llm["defaultModelId"], "small": llm["smallModelId"]}
 
     def reasoner(self, role: str) -> Reasoner:
         llm = self.parameters["llm"]
         return Reasoner(
-            BedrockLlm({"default": llm["defaultModelId"], "small": llm["smallModelId"]}),
+            BedrockLlm(self.models),
             GuardrailAdapter(self.guardrail),
             S3AuditLog(self.parameters["data"]["auditBucket"], AUDIT_PREFIX[role]),
             self.metrics,
             int(llm["useCaseTokenBudget"]),
             int(llm["dailyTokenBudget"]),
+            llm.get("prices") or {},
         )
 
     def agent(self, role: str) -> Agent:
         s = self.settings
         if role == "intake":
             return IntakeAgent(
-                self.reasoner(role), GuardrailAdapter(self.guardrail), self.gitea, self.projects
+                self.reasoner(role),
+                GuardrailAdapter(self.guardrail),
+                self.tickets,
+                self.projects,
+                RepositoryHarness(self.gitea, frozenset(self.models)),
+                self.journal,
             )
         if role == "spec":
-            return SpecAgent(self.reasoner(role), self.gitea, self.artifacts, self.projects)
+            return SpecAgent(self.reasoner(role), self.tickets, self.artifacts, self.projects)
         if role == "coding":
             sandboxes = KubernetesSandboxes(
                 s.sandbox_namespace,
@@ -237,9 +265,9 @@ class Container:
                     "AWS_REGION": s.aws_region,
                     "AWS_DEFAULT_REGION": s.aws_region,
                     **({"AWS_ENDPOINT_URL": s.aws_endpoint_url} if s.aws_endpoint_url else {}),
-                    "SANDBOX_MODEL_ID": self.parameters["llm"]["defaultModelId"],
                     "HOME": "/tmp",
                 },
+                self.models,
             )
             limits = CodingLimits(max_attempts=s.coding_max_attempts, poll_seconds=s.poll_seconds)
             return CodingController(
@@ -248,7 +276,7 @@ class Container:
         if role == "verification":
             return VerificationAgent(self.reasoner(role), self.gitea, self.artifacts, self.projects)
         if role == "release":
-            return ReleaseAgent(
+            release = ReleaseAgent(
                 self.gitea,
                 ArgoCdObserver(s.argocd_url, s.argocd_token),
                 HttpSmokeTester(),
@@ -258,6 +286,11 @@ class Container:
                 self.clock,
                 ReleaseLimits(poll_seconds=s.poll_seconds),
             )
+            review = TechReviewAgent(
+                self.gitea, self.projects, RealSleeper(), ReviewLimits(poll_seconds=s.poll_seconds)
+            )
+            # The tech review needs what the release agent has and no more: the Git bot identity.
+            return ByStage({Stage.REVIEW: review, Stage.RELEASE: release})
         raise ValueError(f"no agent for role '{role}'")
 
     @cached_property

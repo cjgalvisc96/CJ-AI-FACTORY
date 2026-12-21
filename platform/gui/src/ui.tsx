@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 const TONE: Record<string, string> = {
-  RECEIVED: "muted", TRIAGING: "info", SPECIFYING: "info", IMPLEMENTING: "info", VERIFYING: "info",
+  RECEIVED: "muted", TRIAGING: "info", SPECIFYING: "info", IMPLEMENTING: "info", VERIFYING: "info", REVIEWING: "info",
   RELEASING: "info", MONITORING: "good", REJECTED: "bad", FAILED: "bad",
   RUNNING: "info", SUCCEEDED: "good", NEEDS_HUMAN: "warn", INTERRUPTED: "warn",
   PENDING: "warn", APPROVED: "good", REWORK: "warn",
@@ -9,7 +9,7 @@ const TONE: Record<string, string> = {
   critical: "bad", high: "bad", medium: "warn", low: "muted",
 };
 const LABEL: Record<string, string> = {
-  RECEIVED: "received", TRIAGING: "intake", SPECIFYING: "spec", IMPLEMENTING: "building", VERIFYING: "verifying",
+  RECEIVED: "received", TRIAGING: "intake", SPECIFYING: "spec", IMPLEMENTING: "building", VERIFYING: "verifying", REVIEWING: "tech review",
   RELEASING: "releasing", MONITORING: "live", REJECTED: "stopped", FAILED: "failed",
 };
 

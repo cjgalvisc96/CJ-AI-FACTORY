@@ -43,15 +43,15 @@ api:
 # Queue workers. `agent: true` puts the worker in the agents namespace and scales it on its
 # own SQS queue with KEDA; the rest are small always-on control-plane consumers.
 workers:
-  intake: { serviceAccount: intake, queue: agent-tasks-intake, agent: true, secrets: [git, database] }
-  spec: { serviceAccount: spec, queue: agent-tasks-spec, agent: true, secrets: [git, database] }
+  intake: { serviceAccount: intake, queue: agent-tasks-intake, agent: true, secrets: [git, tickets, database] }
+  spec: { serviceAccount: spec, queue: agent-tasks-spec, agent: true, secrets: [git, tickets, database] }
   coding: { serviceAccount: coding-ctl, queue: agent-tasks-coding, agent: true, secrets: [git, database] }
   verification: { serviceAccount: verification, queue: agent-tasks-verification, agent: true, secrets: [git, database] }
   release: { serviceAccount: release, queue: agent-tasks-release, agent: true, secrets: [git, argocd, database] }
   ops: { serviceAccount: ops-triage, queue: ops-findings, agent: true, secrets: [database] }
   approval: { serviceAccount: approval, queue: approval-requests, agent: false, secrets: [] }
   workflow-starter: { serviceAccount: workflow-starter, queue: usecase-intake, agent: false, secrets: [] }
-  integrations: { serviceAccount: integrations, queue: integration-events, agent: false, secrets: [] }
+  integrations: { serviceAccount: integrations, queue: integration-events, agent: false, secrets: [tickets] }
 
 workerResources:
   requests: { cpu: 25m, memory: 160Mi }

@@ -3,13 +3,13 @@ import { api, type Detail, type Entry, type Gate, type Me, type Run } from "../a
 import { ago, duration, usePolled } from "../hooks";
 import { Chip, Empty, Flags, Icon, Problem } from "../ui";
 
-const STAGES = ["intake", "spec", "implement", "verify"];
+const STAGES = ["intake", "spec", "implement", "verify", "review"];
 const LINK_LABELS: Record<string, string> = { ticket: "Ticket", pullRequest: "Pull request", infraPullRequest: "Infrastructure PR" };
 const STAGE_HINT: Record<string, string> = {
-  intake: "Ticket and triage", spec: "Acceptance criteria", implement: "Sandbox, pull request, CI", verify: "Independent review",
+  intake: "Ticket and triage", spec: "Acceptance criteria", implement: "Sandbox, pull request, CI", verify: "Pre-review, then business approval", review: "A developer reviews and merges",
 };
 const STATE_LABEL: Record<Station["state"], string> = {
-  done: "done", active: "working", waiting: "needs a decision", failed: "failed", attention: "needs attention", idle: "not started",
+  done: "done", active: "working", waiting: "to decide", failed: "failed", attention: "needs help", idle: "not started",
 };
 
 type Station = { key: string; stage: string; environment: string; label: string; hint: string; state: "done" | "active" | "waiting" | "failed" | "attention" | "idle"; runs: Run[]; gate: Gate | null };

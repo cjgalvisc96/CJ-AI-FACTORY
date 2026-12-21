@@ -8,6 +8,18 @@ from typing import Any
 
 from factory.contexts.shared.domain.stages import Stage
 
+# What a ticket's column on the tracker's board can say, in the order work moves through them.
+TICKET_STATUSES = (
+    "queued",
+    "in progress",
+    "awaiting input",
+    "awaiting review",
+    "awaiting tech review",
+    "completed",
+    "failed",
+    "cancelled",
+)
+
 
 class Outcome(StrEnum):
     OK = "ok"
@@ -45,6 +57,34 @@ class WorkItem:
     environments: list[str]
     facts: dict[str, Any]
     links: dict[str, str]
+
+    @property
+    def model(self) -> str:
+        """The model triage chose for this task's complexity; the factory default before triage."""
+        return str(self.facts.get("model") or "default")
+
+    @property
+    def budget(self) -> float | None:
+        """What this task may spend on models, in the price list's currency."""
+        budget = self.facts.get("budget")
+        return None if budget is None else float(budget)
+
+
+@dataclass(frozen=True)
+class TicketState:
+    """Where a use case's ticket belongs on the tracker's board right now."""
+
+    project: str
+    number: int
+    status: str
+
+
+@dataclass(frozen=True)
+class ProjectLoad:
+    """How busy a project is: tasks that have not ended, and every task begun this month."""
+
+    open_tasks: int
+    this_month: tuple[str, ...]
 
 
 @dataclass
@@ -92,6 +132,7 @@ class PullRequest:
     merged: bool
     open: bool
     merge_commit_sha: str | None = None
+    merged_by: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,6 +157,7 @@ class SandboxSpec:
     base_branch: str
     instructions: str
     git_token: ScopedToken
+    model: str = "default"
 
 
 @dataclass(frozen=True)

@@ -20,5 +20,12 @@ def test_every_expected_failure_is_a_domain_error(kind):
 
 
 def test_stages_run_in_delivery_order():
-    assert [s.value for s in Stage] == ["intake", "spec", "implement", "verify", "release"]
+    assert [s.value for s in Stage] == [
+        "intake",
+        "spec",
+        "implement",
+        "verify",
+        "review",
+        "release",
+    ]
     assert FACTORY_ENVIRONMENT == "factory"

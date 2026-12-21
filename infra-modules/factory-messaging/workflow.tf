@@ -10,6 +10,8 @@ locals {
     { name = "spec", role = "spec", state = "Spec" },
     { name = "implement", role = "coding", state = "Implement" },
     { name = "verify", role = "verification", state = "Verify" },
+    # Tech review: the release worker's Git identity watches for a developer's merge.
+    { name = "review", role = "release", state = "Review" },
   ]
   stage_state = { for s in local.stages : s.name => s.state }
 
@@ -18,6 +20,15 @@ locals {
     IntervalSeconds = 15
     MaxAttempts     = 2
     BackoffRate     = 2
+  }]
+
+  # The tech review waits for a person. Each attempt watches for less than the task timeout and
+  # then asks to be retried, so the wait is bounded by the same window a gate may stay open.
+  review_retry = [{
+    ErrorEquals     = ["Factory.Retryable", "States.Timeout"]
+    IntervalSeconds = 15
+    MaxAttempts     = ceil(var.gate_timeout_seconds / var.review_window_seconds)
+    BackoffRate     = 1
   }]
 
   # A human can interrupt a running agent (feedback at any stage): the approval service fails
@@ -57,7 +68,7 @@ locals {
       HeartbeatSeconds = var.agent_heartbeat_seconds
       TimeoutSeconds   = var.agent_timeout_seconds
       ResultPath       = "$.results.${s.name}"
-      Retry            = local.retry
+      Retry            = s.name == "review" ? local.review_retry : local.retry
       Catch            = local.catch
       Next             = "${s.state}Gate"
     }

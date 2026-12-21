@@ -10,6 +10,7 @@ Captured with Playwright from the running local factory (`task docs:screenshots`
 ![New request](screenshots/gui-new-request.png)
 ![A request that reached production](screenshots/gui-request.png)
 ![A request held at a gate](screenshots/gui-request-gate.png)
+![A request waiting for a developer's merge](screenshots/gui-request-review.png)
 ![A finished step](screenshots/gui-request-step.png)
 ![Full history](screenshots/gui-request-history.png)
 ![Dark theme](screenshots/gui-work-dark.png)
@@ -26,12 +27,17 @@ Captured with Playwright from the running local factory (`task docs:screenshots`
 ## Gitea
 
 ![Repositories](screenshots/gitea-repos.png)
-![Ticket](screenshots/gitea-issue.png)
 ![Pull request](screenshots/gitea-pull-request.png)
 ![Pull request diff](screenshots/gitea-pull-request-diff.png)
 ![Actions](screenshots/gitea-actions.png)
 ![An Actions run](screenshots/gitea-actions-run.png)
 ![GitOps commits](screenshots/gitea-gitops-commits.png)
+
+## Ticket tracker
+
+![Board](screenshots/kanboard-board.png)
+![Ticket](screenshots/kanboard-ticket.png)
+![Closed tickets](screenshots/kanboard-closed.png)
 
 ## Argo CD
 
@@ -44,4 +50,6 @@ Captured with Playwright from the running local factory (`task docs:screenshots`
 ## Grafana and the demo app
 
 ![Grafana](screenshots/grafana-dashboard.png)
+![A trace](screenshots/grafana-trace.png)
+![Logs](screenshots/grafana-logs.png)
 ![Demo app](screenshots/demo-app.png)

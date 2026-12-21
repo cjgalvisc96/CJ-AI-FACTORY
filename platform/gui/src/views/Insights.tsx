@@ -29,7 +29,7 @@ function Bars({ rows, format }: { rows: [string, number][]; format: (n: number) 
 }
 
 const PHASES: [string, string, string[]][] = [
-  ["In flight", "info", ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "RELEASING"]],
+  ["In flight", "info", ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REVIEWING", "RELEASING"]],
   ["Live", "good", ["MONITORING"]],
   ["Stopped", "bad", ["REJECTED", "FAILED"]],
 ];

@@ -44,12 +44,13 @@ Statuses:
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Intake: ticket, classification, deduplication | Done | classification by fallback rules |
+| Intake: ticket, classification, deduplication | Done | classification by fallback rules; tickets on a Kanboard board that follows the workflow |
 | Spec | Done | fallback spec built from the request |
 | Coding controller with sandbox Jobs | Done | the change a sandbox makes is a placeholder without a real model |
 | Retry on red CI, up to three attempts | Done | unit-tested; not provoked on the running factory |
 | Verification under a separate identity | Done | |
 | Release by GitOps, canary analysis, smoke test | Done | dev, test and staging observed with one digest |
+| Business review by a person, then a developer's merge | Done | the factory's bot is refused at merge ([ADR 0010](adr/0010-people-merge-apps-own-their-settings.md)); a request waiting for its merge holds one release worker, so many waiting at once delay releases |
 | Release to prod behind approval and a pull request | Done | approval, release pull request, merge, same digest live in prod |
 | Rollback on unhealthy rollout | Defined | unit-tested; not provoked on the running factory |
 | Ops triage from alerts | Done | through the Alertmanager endpoint |
@@ -83,7 +84,7 @@ Statuses:
 
 | Item | Status | Notes |
 |------|--------|-------|
-| Prometheus, Grafana dashboard, OpenTelemetry collector | Done | |
+| Metrics, logs and traces through OpenTelemetry into Grafana | Done | Prometheus, Loki and Tempo stand in for Managed Prometheus, CloudWatch Logs and X-Ray; sandbox model calls are not metered |
 | Alerts into the factory | Done | by posting to the endpoint; no Prometheus alert rules for the demo app are shipped |
 | KPIs on the Insights page | Done | |
 | Quality gate with coverage ≥ 97 % | Done | |

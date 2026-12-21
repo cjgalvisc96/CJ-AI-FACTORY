@@ -64,6 +64,8 @@ class VerificationAgent:
             prompt=f"Spec:\n{untrusted(spec)}\n\nDiff:\n{untrusted(diff[:MAX_DIFF_CHARS])}",
             required=("verdict", "findings"),
             fallback=lambda: self._heuristic(diff, sensitive),
+            tier=work.model,
+            budget=work.budget,
         )
         verdict = (
             str(answer.data["verdict"])
@@ -76,6 +78,9 @@ class VerificationAgent:
             f"### Factory verification: **{verdict}**\n\n"
             + ("\n".join(f"- {f}" for f in findings) or "- no findings")
             + f"\n\nRequired check `{project.ci_context}`: success. This review is advisory."
+            + "\n\n**Tech review:** "
+            + (f"`{reviewers}` — " if (reviewers := work.facts.get("tech_reviewers")) else "")
+            + "a developer reviews and merges this pull request. The factory never merges."
         )
         self._code.comment(project.repository, pull.number, report)
         return AgentResult(

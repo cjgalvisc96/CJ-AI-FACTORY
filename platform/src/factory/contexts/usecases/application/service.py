@@ -118,6 +118,15 @@ class UseCaseService:
             f"agent:{stage}",
             f"{stage} started ({environment}, attempt {attempt})",
         )
+        self._events.publish(
+            Event(
+                type="stage.started",
+                source=SOURCE,
+                tenant_id=use_case.tenant_id,
+                use_case_id=use_case.id,
+                data={"stage": stage, "environment": environment, "attempt": attempt},
+            )
+        )
         return run
 
     def finish_stage(

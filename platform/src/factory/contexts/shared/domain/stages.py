@@ -8,6 +8,7 @@ class Stage(StrEnum):
     SPEC = "spec"
     IMPLEMENT = "implement"
     VERIFY = "verify"
+    REVIEW = "review"
     RELEASE = "release"
 
 

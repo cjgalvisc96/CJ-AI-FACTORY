@@ -50,7 +50,9 @@ unit "authorization" {
   # The autonomy matrix. Raising autonomy is a reviewed change to these four lists (Phase 5).
   # Production release and anything infra- or security-touching always needs a person.
   values = {
-    auto_stages                 = ["intake", "implement", "verify"]
+    # `verify` is left out on purpose: its gate is the business review and needs a person.
+    # `review` is automatic because the developer's merge is the decision it records.
+    auto_stages                 = ["intake", "implement", "review"]
     notify_stages               = ["spec"]
     auto_release_environments   = ["dev", "test"]
     notify_release_environments = ["staging"]

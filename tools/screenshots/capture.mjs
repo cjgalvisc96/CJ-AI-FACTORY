@@ -10,6 +10,7 @@ const FACTORY = env.FACTORY_URL ?? "http://factory.cjf.localtest.me";
 const GITEA = env.GITEA_URL ?? "http://gitea.cjf.localtest.me";
 const ARGOCD = env.ARGOCD_URL ?? "http://argocd.cjf.localtest.me";
 const GRAFANA = env.GRAFANA_URL ?? "http://grafana.cjf.localtest.me";
+const TICKETS = env.TICKETS_URL ?? "http://tickets.cjf.localtest.me";
 const DEMO = env.DEMO_URL ?? "http://demo-dev.cjf.localtest.me";
 const only = process.argv.slice(2);
 const wanted = (name) => only.length === 0 || only.some((prefix) => name.startsWith(prefix));
@@ -103,13 +104,19 @@ await group("gui", async () => {
   await page.click(".dialog >> text=Cancel");
 
   // The request that travelled furthest has the richest pipeline; one that waits shows a decision.
-  const [detail, waiting] = await page.evaluate(async () => {
+  const [detail, waiting, reviewing] = await page.evaluate(async () => {
     const token = JSON.parse(sessionStorage.getItem("factory.session")).access;
     const list = await (await fetch("/api/v1/usecases", { headers: { Authorization: `Bearer ${token}` } })).json();
-    const rank = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REJECTED", "FAILED", "RELEASING", "MONITORING"];
+    const rank = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REVIEWING", "REJECTED", "FAILED", "RELEASING", "MONITORING"];
     const open = (u) => u.waitingForApproval && !["REJECTED", "FAILED", "MONITORING"].includes(u.status);
-    return [list.sort((a, b) => rank.indexOf(b.status) - rank.indexOf(a.status))[0]?.id, list.find(open)?.id];
+    const review = list.find((u) => u.status === "REVIEWING")?.id;
+    return [list.sort((a, b) => rank.indexOf(b.status) - rank.indexOf(a.status))[0]?.id, list.find(open)?.id, review];
   });
+  if (reviewing) {
+    await page.goto(`${FACTORY}/#/usecases/${reviewing}`);
+    await page.waitForSelector(".track .station");
+    await shot(page, "gui-request-review");
+  }
   if (waiting) {
     await page.goto(`${FACTORY}/#/usecases/${waiting}`);
     await page.waitForSelector(".callout");
@@ -188,11 +195,6 @@ await group("gitea", async () => {
     await page.goto(`${pull.html_url}/files`);
     await shot(page, "gitea-pull-request-diff");
   }
-  const issues = await api("/repos/factory/demo-app/issues?state=all&type=issues");
-  if (issues[0]) {
-    await page.goto(issues[0].html_url);
-    await shot(page, "gitea-issue", { fullPage: true });
-  }
   await page.goto(`${GITEA}/factory/demo-app/actions`);
   await shot(page, "gitea-actions");
   const run = page.locator('a[href*="/actions/runs/"]').first();
@@ -242,8 +244,53 @@ await group("grafana", async () => {
   await page.fill("input[name=password]", env.GRAFANA_PASSWORD);
   await page.click("button[type=submit]");
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
-  await page.goto(`${GRAFANA}/d/factory/cj-ai-factory?orgId=1&from=now-1h&to=now&kiosk`);
-  await shot(page, "grafana-dashboard", { settle: 5000 });
+  // The dashboard scrolls inside the page, so the window is made as tall as the dashboard.
+  await page.setViewportSize({ width: 1440, height: 2060 });
+  await page.goto(`${GRAFANA}/d/factory/cj-ai-factory?orgId=1&from=now-3h&to=now&kiosk`);
+  await shot(page, "grafana-dashboard", { settle: 8000 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const basic = `Basic ${Buffer.from(`${env.GRAFANA_USER}:${env.GRAFANA_PASSWORD}`).toString("base64")}`;
+  const explore = (datasource, type, query) =>
+    `${GRAFANA}/explore?orgId=1&schemaVersion=1&panes=${encodeURIComponent(JSON.stringify({ a: { datasource, queries: [{ refId: "A", datasource: { type, uid: datasource }, ...query }], range: { from: "now-3h", to: "now" } } }))}`;
+  // A request to the API that did real work makes the most readable trace.
+  const search = await page.request.get(`${GRAFANA}/api/datasources/proxy/uid/tempo/api/search?limit=50&q=${encodeURIComponent('{resource.service.name="factory-api" && name=~"POST.*"}')}`, { headers: { Authorization: basic } });
+  const trace = ((await search.json()).traces ?? []).sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0))[0];
+  if (trace) {
+    await page.goto(explore("tempo", "tempo", { queryType: "traceql", query: trace.traceID }));
+    await shot(page, "grafana-trace", { settle: 5000 });
+  }
+  await page.goto(explore("loki", "loki", { expr: '{service_namespace="factory", service_name=~"factory-(intake|spec|coding|verification|release)"}', queryType: "range" }));
+  await shot(page, "grafana-logs", { settle: 5000 });
+  await page.context().close();
+});
+
+await group("kanboard", async () => {
+  const page = await session();
+  const rpc = async (method, params = {}) => {
+    const basic = `Basic ${Buffer.from(`jsonrpc:${env.KANBOARD_TOKEN}`).toString("base64")}`;
+    const response = await page.request.post(`${TICKETS}/jsonrpc.php`, { headers: { Authorization: basic }, data: { jsonrpc: "2.0", id: 1, method, params } });
+    return (await response.json()).result;
+  };
+  await page.goto(`${TICKETS}/login`);
+  await page.fill("input[name=username]", env.KANBOARD_USER);
+  await page.fill("input[name=password]", env.KANBOARD_PASSWORD);
+  await Promise.all([page.waitForNavigation(), page.click("form button[type=submit]")]);
+  const project = (await rpc("getAllProjects")).find((p) => p.name === "demo-app");
+  if (!project) throw new Error("no board for demo-app");
+  await page.goto(`${TICKETS}/board/${project.id}`);
+  await shot(page, "kanboard-board");
+  // A finished ticket carries the whole story: the spec, the verification, the links.
+  const columns = await rpc("getColumns", { project_id: project.id });
+  const done = columns.find((c) => c.title === "Completed")?.id;
+  const closed = await rpc("getAllTasks", { project_id: project.id, status_id: 0 });
+  const ticket = closed.find((t) => t.column_id === done) ?? closed[0];
+  if (ticket) {
+    await page.goto(`${TICKETS}/task/${ticket.id}`);
+    await shot(page, "kanboard-ticket", { fullPage: true });
+  }
+  await page.goto(`${TICKETS}/?controller=TaskListController&action=show&project_id=${project.id}&search=${encodeURIComponent("status:closed")}`);
+  await shot(page, "kanboard-closed");
   await page.context().close();
 });
 

@@ -23,9 +23,11 @@ named after the use case id.
 ## 2. Intake
 
 The intake agent screens the text with the guardrail, classifies it, looks for an open ticket
-with the same title, and files a ticket in the project's repository.
+with the same title, and files a ticket on the app's board in the ticket tracker. The ticket
+then moves from column to column as the work advances.
 
-![Ticket created by the intake agent](../screenshots/gitea-issue.png)
+![The app's board in the ticket tracker](../screenshots/kanboard-board.png)
+![Ticket created by the intake agent](../screenshots/kanboard-ticket.png)
 
 Gate: `intake` is `AUTO` in this environment, so Verified Permissions lets it pass and the
 timeline records `gate.auto`.
@@ -45,8 +47,9 @@ The coding controller writes no code. For each attempt it:
 3. waits for the Job to push one branch,
 4. opens a pull request and waits for the required CI check.
 
-If CI fails, the failure goes into the next attempt's instructions, up to three attempts; after
-that a person is asked.
+If CI fails, the failure goes into the next attempt's instructions. The app's settings say
+how many retries a task of this complexity gets and which model each attempt uses; after that
+a person is asked.
 
 ![Pull request opened by the factory](../screenshots/gitea-pull-request.png)
 
@@ -56,9 +59,20 @@ The verification agent runs under a different identity. A red required check fai
 verification whatever the model thinks. Otherwise it reviews the diff against the spec and
 posts an advisory comment. Here it reported *concerns*: no test file changed with the diff.
 
-## 6. Release
+The verify gate is the business review: an approver looks at the result and approves it, or
+sends it back.
 
-The release agent merges the pull request, then waits for CI on `main` to build, scan, sign and
+## 6. Tech review
+
+The factory never merges. The workflow waits until a developer has reviewed and merged the
+pull request on the Git server, and records who did. A commit pushed after the business
+review brings the change back to a person first.
+
+![A request waiting for a developer's merge](../screenshots/gui-request-review.png)
+
+## 7. Release
+
+The release agent starts from that merge commit and waits for CI on `main` to build, scan, sign and
 push the image and report its digest as the `factory/image` commit status.
 
 ![CI runs in Gitea Actions](../screenshots/gitea-actions.png)
@@ -79,7 +93,7 @@ whether the new version survives.
 
 ![The dev application in Argo CD](../screenshots/argocd-demo-app.png)
 
-## 7. Approval
+## 8. Approval
 
 The request shows under **Needs a decision** in Work for everyone, and the gate can be
 decided by those whose groups policy allows.
@@ -90,7 +104,7 @@ Approving answers the waiting workflow task. Because prod is an `APPROVAL` envir
 agent then opens a pull request on the GitOps repository instead of committing: the review in
 the Git host is the second gate.
 
-## 8. Monitoring
+## 9. Monitoring
 
 Once the last environment is healthy the workflow publishes `usecase.monitoring` and the use
 case becomes **Live**. Each release is recorded in the deployment ledger,
@@ -103,7 +117,7 @@ build that is running.
 
 ![The released demo app](../screenshots/demo-app.png)
 
-## 9. The loop closes
+## 10. The loop closes
 
 An alert relayed by Alertmanager (or a GuardDuty, Inspector, Security Hub, Config or CloudWatch
 event) reaches the ops triage agent. It deduplicates, classifies, correlates the signal with

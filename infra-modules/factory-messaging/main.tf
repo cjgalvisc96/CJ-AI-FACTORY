@@ -22,6 +22,11 @@ variable "agent_timeout_seconds" {
   type    = number
   default = 7200
 }
+variable "review_window_seconds" {
+  description = "How long one attempt of the tech review watches for the merge; below agent_timeout_seconds."
+  type        = number
+  default     = 6000
+}
 variable "gate_timeout_seconds" {
   description = "How long a human gate may stay open before the workflow fails the use case."
   type        = number
@@ -110,8 +115,8 @@ resource "aws_cloudwatch_event_rule" "integrations" {
   event_pattern = jsonencode({
     "detail-type" = [
       "usecase.requested", "usecase.monitoring", "usecase.rejected", "usecase.failed",
-      "approval.requested", "approval.notified",
-      "stage.succeeded", "stage.failed", "stage.needs_human",
+      "approval.requested", "approval.notified", "approval.approved", "approval.rejected", "approval.rework",
+      "stage.started", "stage.succeeded", "stage.failed", "stage.needs_human",
       "finding.detected",
       "message.received", "recording.received",
       "integration.test_requested", "workflow.test_requested",

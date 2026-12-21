@@ -187,3 +187,44 @@ class TestBudgets:
             ask(reasoner)
 
         assert len(llm.calls) == 1
+
+
+PRICES = {"fake-model": {"input": 3.0, "output": 15.0}}
+
+
+class TestMoneyBudget:
+    def world(self, *replies):
+        metrics = FakeMetrics()
+        metrics.record_tokens("uc-1", "spec", "fake-model", 1_000_000, 200_000)
+        metrics.record_tokens("uc-1", "spec", "unpriced-model", 5_000_000, 0)
+        metrics.record_tokens("uc-2", "spec", "fake-model", 9_000_000, 0)
+        reasoner, llm = make_reasoner(
+            *replies,
+            metrics=metrics,
+            prices=PRICES,
+            use_case_budget=10**9,
+            daily_budget=10**9,
+        )
+        return reasoner, llm
+
+    def test_spend_is_priced_per_model_and_unpriced_models_count_as_free(self):
+        reasoner, _ = self.world()
+
+        assert reasoner.spent("uc-1") == pytest.approx(6.0)
+        assert reasoner.spent("uc-3") == 0
+
+    def test_a_task_that_spent_its_budget_asks_no_more(self):
+        reasoner, llm = self.world()
+
+        with pytest.raises(
+            BudgetExceededError, match=r"spent its budget of 6\.00 \(6\.00 so far\)"
+        ):
+            ask(reasoner, budget=6.0)
+
+        assert llm.calls == []
+
+    def test_a_task_within_its_budget_or_without_one_is_answered(self):
+        reasoner, _ = self.world({"verdict": "a"}, {"verdict": "b"})
+
+        assert ask(reasoner, budget=6.01).data == {"verdict": "a"}
+        assert ask(reasoner).data == {"verdict": "b"}

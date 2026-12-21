@@ -47,6 +47,7 @@ Then open:
 | Gitea | <http://gitea.cjf.localtest.me> |
 | Argo CD | <http://argocd.cjf.localtest.me> |
 | Grafana | <http://grafana.cjf.localtest.me> |
+| Kanboard (tickets; its own login, in secret `shared/kanboard/admin`) | <http://tickets.cjf.localtest.me> |
 | Demo app | <http://demo-dev.cjf.localtest.me> |
 
 Press **New request**, describe a small change to the demo app, and watch it move.
@@ -107,7 +108,7 @@ task docs:screenshots   # re-capture the screenshots with Playwright
 ## Status
 
 The local factory has been run end to end: request, ticket, spec, sandbox, pull request, CI,
-verification, merge, signed image, promotion of one digest through dev, test and staging, a
+verification, business approval, a developer's merge, signed image, promotion of one digest through dev, test and staging, a
 human approval and a release pull request for prod; alerts come back in as findings and new
 use cases. `task e2e` repeats all of it and checks each guarantee on the way.
 

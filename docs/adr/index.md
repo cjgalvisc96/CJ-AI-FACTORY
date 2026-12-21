@@ -14,3 +14,4 @@ needs a record here first.
 | [0007](0007-local-emulation.md) | The factory runs locally on an AWS emulator |
 | [0008](0008-outbound-integrations.md) | Workflows call other systems from their own worker |
 | [0009](0009-keycloak-single-sign-on.md) | Keycloak is the single sign-on |
+| [0010](0010-people-merge-apps-own-their-settings.md) | People merge, and each app owns its factory settings |

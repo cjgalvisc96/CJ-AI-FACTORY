@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 import yaml
 
+from factory.contexts.agents.domain.harness import SETTINGS_PATH, AppSettings, parse_settings
 from factory.contexts.agents.domain.model import (
     Deployment,
     DeploymentRecord,
@@ -15,7 +16,8 @@ from factory.contexts.agents.domain.model import (
     Project,
     Screened,
 )
-from factory.contexts.shared.domain.errors import NotFoundError, RetryableError
+from factory.contexts.agents.domain.ports import CodeHost
+from factory.contexts.shared.domain.errors import NotFoundError, RetryableError, ValidationError
 from factory.contexts.shared.infrastructure.aws import DocumentTable
 
 
@@ -154,3 +156,21 @@ class GuardrailAdapter:
     def screen(self, text: str, direction: str = "input") -> Screened:
         result = self._guardrail.screen(text, direction)
         return Screened(result.text, result.blocked, result.findings)
+
+
+class RepositoryHarness:
+    """Reads an app's factory settings from its repository's default branch, so a change to
+    them takes effect when its pull request is merged and never before."""
+
+    def __init__(self, code: CodeHost, known_models: frozenset[str]) -> None:
+        self._code, self._known_models = code, known_models
+
+    def settings(self, project: Project) -> AppSettings | None:
+        text = self._code.read_file(project.repository, SETTINGS_PATH, project.default_branch)
+        if text is None:
+            return None
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as error:
+            raise ValidationError(f"{SETTINGS_PATH} is not valid YAML: {error}") from error
+        return parse_settings(data, project.name, self._known_models)

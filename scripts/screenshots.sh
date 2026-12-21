@@ -14,10 +14,12 @@ secret() { AWS_ACCESS_KEY_ID="$(jq -r .access_key_id ".local/creds/$1.json")" AW
   aws secretsmanager get-secret-value --secret-id "$2" --query SecretString --output text; }
 . .local/users.env
 gitea="$(secret shared-tooling shared/gitea/admin)"; argocd="$(secret shared-tooling shared/argocd/admin)"; grafana="$(secret factory-dev factory/dev/grafana)"
+tickets="$(secret shared-tooling shared/kanboard/admin)"
 export FACTORY_EMAIL=admin@factory.local FACTORY_PASSWORD
 export GITEA_USER="$(jq -r .username <<<"$gitea")" GITEA_PASSWORD="$(jq -r .password <<<"$gitea")"
 export ARGOCD_USER="$(jq -r '.username // "admin"' <<<"$argocd")" ARGOCD_PASSWORD="$(jq -r .password <<<"$argocd")"
 export GRAFANA_USER="$(jq -r .username <<<"$grafana")" GRAFANA_PASSWORD="$(jq -r .password <<<"$grafana")"
+export KANBOARD_USER="$(jq -r .username <<<"$tickets")" KANBOARD_PASSWORD="$(jq -r .password <<<"$tickets")" KANBOARD_TOKEN="$(jq -r .token <<<"$tickets")"
 export OUT="$ROOT/docs/screenshots"
 cd tools/screenshots
 [ -d node_modules ] || { npm install --no-audit --no-fund >/dev/null; npx playwright install chromium >/dev/null; }

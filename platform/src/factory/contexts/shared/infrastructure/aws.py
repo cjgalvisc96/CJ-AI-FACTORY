@@ -11,6 +11,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from factory.contexts.shared.domain.events import Event
+from factory.contexts.shared.infrastructure import meters
 
 _CONFIG = Config(
     retries={"max_attempts": 5, "mode": "adaptive"}, connect_timeout=5, read_timeout=65
@@ -58,6 +59,7 @@ class EventBridgePublisher:
         )
         if response.get("FailedEntryCount"):
             raise RuntimeError(f"EventBridge rejected {event.type}: {response['Entries']}")
+        meters.event(event.type)
 
 
 class DynamoIdempotency:

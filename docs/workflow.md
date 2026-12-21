@@ -13,7 +13,10 @@ stateDiagram-v2
   Implement --> ImplementGate
   ImplementGate --> Verify: approved
   Verify --> VerifyGate
-  VerifyGate --> Release: approved
+  VerifyGate --> Review: approved (business review)
+  Review --> ReviewGate: a developer merged
+  ReviewGate --> Release: approved
+  ReviewGate --> Verify: rework to verify
   state Release {
     [*] --> ReleaseGate
     ReleaseGate --> Deploy: approved
@@ -32,7 +35,7 @@ stateDiagram-v2
   Rejected --> [*]
 ```
 
-(The diagram shows a few of the rework edges; every gate can route back to any of the four
+(The diagram shows a few of the rework edges; every gate can route back to any of the five
 factory stages.)
 
 ## A stage
@@ -45,6 +48,10 @@ factory stages.)
    parks the gate for a person.
 3. **Route.** `approved` goes on, `rework` goes to the target stage (or repeats this one),
    anything else ends the use case as rejected.
+
+The verify gate is the business review and is never automatic. `Review` is the tech review:
+its task ends when a developer has merged the pull request. Each attempt watches for less
+than the task timeout and is retried by the workflow, for as long as a gate may stay open.
 
 Release is a Map over the use case's environments with concurrency 1: gate, then deploy, for
 each environment in order.

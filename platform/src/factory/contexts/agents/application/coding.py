@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from factory.contexts.agents.application import risk
+from factory.contexts.agents.domain.harness import HARNESS_DIR, touches_harness
 from factory.contexts.agents.domain.model import (
     AgentResult,
     AgentTask,
@@ -61,9 +62,18 @@ class CodingController:
                 project, work, list(changes)
             ).url
 
+        # The app's own settings decide how often a task of this complexity may be retried and
+        # which models it may use; later attempts move on to the next model in that list.
+        attempts = (
+            int(work.facts["retries"]) + 1 if "retries" in work.facts else self._limits.max_attempts
+        )
+        models = [str(m) for m in work.facts.get("models") or [work.model]]
         failure = ""
-        for attempt in range(1, self._limits.max_attempts + 1):
-            state = self._run_sandbox(work, project, branch, attempt, instructions + failure, beat)
+        for attempt in range(1, attempts + 1):
+            model = models[min(attempt, len(models)) - 1]
+            state = self._run_sandbox(
+                work, project, branch, attempt, instructions + failure, model, beat
+            )
             if state.phase != "succeeded":
                 failure = f"\n\n## Previous attempt failed in the sandbox\n\n```\n{state.log_tail[-2000:]}\n```\n"
                 continue
@@ -73,11 +83,15 @@ class CodingController:
                 project.repository,
                 branch,
                 project.default_branch,
-                f"{title} (#{ticket})",
-                f"Closes #{ticket}\n\nUse case `{work.id}`.\n\n{state.result.get('summary', '')}",
+                f"{title} (ticket {ticket})",
+                f"Ticket: {work.links.get('ticket') or ticket}\n\nUse case `{work.id}`.\n\n"
+                f"{state.result.get('summary', '')}",
             )
             links["pullRequest"] = pull.url
             facts |= {"pull_request": pull.number, "commit": pull.head_sha}
+            if touches_harness(self._code.diff(project.repository, pull.number)):
+                failure = f"\n\n## The previous attempt changed `{HARNESS_DIR}/`\n\nThat directory belongs to the app's team. Undo every change under it.\n"
+                continue
             ci = self._await_ci(project, pull, beat)
             if ci == "success":
                 return AgentResult(
@@ -95,9 +109,9 @@ class CodingController:
 
         return AgentResult(
             Outcome.NEEDS_HUMAN,
-            f"No green pull request after {self._limits.max_attempts} attempts",
+            f"No green pull request after {attempts} attempts",
             output={
-                "attempts": self._limits.max_attempts,
+                "attempts": attempts,
                 **({"pullRequest": facts["pull_request"]} if "pull_request" in facts else {}),
             },
             links=links,
@@ -111,6 +125,7 @@ class CodingController:
         branch: str,
         attempt: int,
         instructions: str,
+        model: str,
         beat: Heartbeat,
     ) -> SandboxState:
         token = self._code.mint_token(f"sandbox-{work.id}-{attempt}")
@@ -123,6 +138,7 @@ class CodingController:
                 project.default_branch,
                 instructions,
                 token,
+                model,
             )
         )
         try:

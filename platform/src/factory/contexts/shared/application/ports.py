@@ -39,6 +39,10 @@ class Metrics(Protocol):
 
     def record_stage(self, use_case_id: str, stage: str, outcome: str, seconds: float) -> None: ...
 
+    def spend(self, use_case_id: str) -> list[tuple[str, int, int]]:
+        """Model, input tokens and output tokens of every model call made for one use case."""
+        ...
+
     def tokens_used(self, use_case_id: str | None = None) -> int:
         """Tokens spent on one use case, or today across the tenant when no id is given."""
         ...

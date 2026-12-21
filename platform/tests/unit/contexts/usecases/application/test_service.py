@@ -127,6 +127,11 @@ class TestBeginStage:
         entry = started.repo.timeline("uc-1")[-1]
         assert (entry.kind, entry.actor) == ("stage.started", "agent:spec")
         assert entry.message == "spec started (factory, attempt 1)"
+        (event,) = started.events.of_type("stage.started")
+        assert (event.use_case_id, event.data) == (
+            "uc-1",
+            {"stage": "spec", "environment": "factory", "attempt": 1},
+        )
 
     def test_counts_attempts_per_stage_and_environment(self, started):
         service = started.service
@@ -203,7 +208,7 @@ class TestFinishStage:
         started.service.finish_stage(run, RunStatus.NEEDS_HUMAN, "concerns", {})
 
         assert started.repo.get("uc-1").needs_human
-        assert started.events.types == ["stage.needs_human"]
+        assert started.events.types == ["stage.started", "stage.needs_human"]
         assert started.repo.timeline("uc-1")[-1].kind == "stage.needs_human"
 
     def test_a_later_success_clears_needs_human(self, started):
@@ -223,7 +228,7 @@ class TestFinishStage:
             started.service.finish_stage(run, RunStatus.FAILED, "late", {}, tokens=99)
 
         assert started.repo.get("uc-1").tokens_used == 0
-        assert started.events.types == ["stage.succeeded"]
+        assert started.events.types == ["stage.started", "stage.succeeded"]
 
 
 class TestInterruptRunning:

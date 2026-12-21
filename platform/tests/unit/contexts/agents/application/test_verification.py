@@ -74,7 +74,9 @@ def test_a_passing_review_is_posted_as_advisory_comment():
             REPO,
             1,
             "### Factory verification: **pass**\n\n- no findings\n\n"
-            "Required check `ci/build`: success. This review is advisory.",
+            "Required check `ci/build`: success. This review is advisory.\n\n"
+            "**Tech review:** a developer reviews and merges this pull request. "
+            "The factory never merges.",
         )
     ]
     assert result.outcome is Outcome.OK
@@ -201,3 +203,15 @@ class TestWithoutAUsableModelReply:
         assert len(result.output["findings"]) == 2
         assert "review by a person" in result.output["findings"][0]
         assert result.facts["security_touching"] is True
+
+
+def test_names_the_apps_tech_reviewers_and_uses_the_tasks_model_and_budget():
+    world = World(PASS)
+
+    world.handle(tech_reviewers="shop-developers", model="small", budget=30.0)
+
+    assert (
+        "**Tech review:** `shop-developers` — a developer reviews and merges"
+        in (world.code.comments[0][2])
+    )
+    assert world.llm.calls[0]["tier"] == "small"

@@ -1,11 +1,11 @@
 import pytest
 
-from factory.contexts.agents.domain.model import Outcome
+from factory.contexts.agents.domain.model import Outcome, ProjectLoad, TicketState
 from factory.contexts.governance.domain.ports import UseCaseFacts
 from factory.contexts.shared.domain.errors import NotFoundError
 from factory.contexts.shared.domain.stages import Stage
 from factory.contexts.usecases.application.service import UseCaseService
-from factory.contexts.usecases.domain.model import RunStatus
+from factory.contexts.usecases.domain.model import RunStatus, Status
 from factory.core.bridges import AgentJournal, GovernanceDirectory, RequestTitles
 from tests.support.builders import TENANT, make_submit
 from tests.support.shared import FakeClock, FakeMetrics, RecordingEvents
@@ -20,7 +20,7 @@ class World:
         self.use_cases = UseCaseService(self.repo, FakeWorkflow(), RecordingEvents(), self.clock)
         self.use_cases.start(make_submit("uc-1"))
         self.directory = GovernanceDirectory(self.use_cases)
-        self.journal = AgentJournal(self.use_cases, self.metrics)
+        self.journal = AgentJournal(self.use_cases, self.metrics, self.clock)
 
 
 @pytest.fixture
@@ -162,3 +162,70 @@ def test_request_titles_answer_for_known_requests_and_stay_quiet_for_unknown_one
 
     assert titles.title("uc-1") == world.use_cases.get("uc-1").title
     assert titles.title("uc-missing") == ""
+
+
+class TestProjectLoad:
+    def test_counts_open_tasks_and_lists_this_months_for_one_project(self, world):
+        world.use_cases.start(make_submit("uc-2"))
+        world.use_cases.start(make_submit("uc-3", project="other"))
+        world.use_cases.close("uc-2", Status.REJECTED, "no")
+        world.clock.advance(40 * 86400)
+        world.use_cases.start(make_submit("uc-4"))
+
+        load = world.journal.load(TENANT, "shop")
+
+        assert load.open_tasks == 2
+        assert load.this_month == ("uc-4",)
+        assert world.journal.load(TENANT, "nobody") == ProjectLoad(0, ())
+
+
+class TestTicketState:
+    def ticketed(self, world, stage=Stage.INTAKE, status=RunStatus.SUCCEEDED):
+        run = world.use_cases.begin_stage("uc-1", stage, "factory", f"t-{stage}")
+        world.use_cases.finish_stage(run, status, "done", {}, facts={"ticket_number": 7})
+
+    def test_no_ticket_before_intake_filed_one_and_none_for_an_unknown_use_case(self, world):
+        assert world.journal.ticket_state("uc-1") is None
+        assert world.journal.ticket_state("uc-404") is None
+
+    def test_a_ticket_is_queued_while_it_is_triaged(self, world):
+        self.ticketed(world)
+
+        assert world.journal.ticket_state("uc-1") == TicketState("shop", 7, "queued")
+
+    def test_work_on_it_is_in_progress(self, world):
+        self.ticketed(world, Stage.IMPLEMENT)
+
+        assert world.journal.ticket_state("uc-1").status == "in progress"
+
+    def test_a_gate_waiting_for_a_person_is_a_review(self, world):
+        self.ticketed(world, Stage.VERIFY)
+        world.use_cases.awaiting_approval("uc-1")
+
+        assert world.journal.ticket_state("uc-1").status == "awaiting review"
+
+    def test_a_stage_that_asked_for_help_awaits_input(self, world):
+        self.ticketed(world, Stage.IMPLEMENT, RunStatus.NEEDS_HUMAN)
+        world.use_cases.awaiting_approval("uc-1")
+
+        assert world.journal.ticket_state("uc-1").status == "awaiting input"
+
+    def test_waiting_for_a_developers_merge_is_the_tech_review(self, world):
+        self.ticketed(world)
+        world.use_cases.begin_stage("uc-1", Stage.REVIEW, "factory", "t-review")
+
+        assert world.journal.ticket_state("uc-1").status == "awaiting tech review"
+
+    @pytest.mark.parametrize(
+        ("closed_as", "status"),
+        [
+            (Status.MONITORING, "completed"),
+            (Status.FAILED, "failed"),
+            (Status.REJECTED, "cancelled"),
+        ],
+    )
+    def test_a_closed_use_case_closes_its_ticket(self, world, closed_as, status):
+        self.ticketed(world)
+        world.use_cases.close("uc-1", closed_as, "over")
+
+        assert world.journal.ticket_state("uc-1").status == status
