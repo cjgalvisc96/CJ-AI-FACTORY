@@ -1,9 +1,12 @@
-"""Token and stage metrics in Aurora PostgreSQL."""
+"""Token and stage metrics: kept per use case in Aurora PostgreSQL, where budgets and the
+per-request figures are read from, and emitted as OpenTelemetry measurements for dashboards."""
 
 from datetime import UTC, datetime
 from typing import Any, LiteralString
 
 import psycopg
+
+from factory.contexts.shared.infrastructure import meters
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tenants (
@@ -23,7 +26,10 @@ CREATE TABLE IF NOT EXISTS eval_results (
 
 
 class PostgresMetrics:
-    def __init__(self, credentials: dict[str, Any]) -> None:
+    def __init__(
+        self, credentials: dict[str, Any], prices: dict[str, dict[str, float]] | None = None
+    ) -> None:
+        self._prices = prices or {}
         self._dsn = (
             f"host={credentials['host']} port={credentials['port']} dbname={credentials['dbname']} "
             f"user={credentials['username']} password={credentials['password']} connect_timeout=5"
@@ -44,12 +50,24 @@ class PostgresMetrics:
             "INSERT INTO token_usage (use_case_id, stage, model, tokens_in, tokens_out) VALUES (%s, %s, %s, %s, %s)",
             (use_case_id, stage, model, tokens_in, tokens_out),
         )
+        price = self._prices.get(model)
+        cost = (tokens_in * price["input"] + tokens_out * price["output"]) / 1e6 if price else None
+        meters.tokens(stage, model, tokens_in, tokens_out, cost)
 
     def record_stage(self, use_case_id: str, stage: str, outcome: str, seconds: float) -> None:
         self._execute(
             "INSERT INTO stage_metrics (use_case_id, stage, outcome, seconds) VALUES (%s, %s, %s, %s)",
             (use_case_id, stage, outcome, seconds),
         )
+        meters.stage(stage, outcome, seconds)
+
+    def spend(self, use_case_id: str) -> list[tuple[str, int, int]]:
+        with psycopg.connect(self._dsn) as connection:
+            rows = connection.execute(
+                "SELECT model, SUM(tokens_in), SUM(tokens_out) FROM token_usage WHERE use_case_id = %s GROUP BY model",
+                (use_case_id,),
+            ).fetchall()
+        return [(r[0], int(r[1]), int(r[2])) for r in rows]
 
     def tokens_used(self, use_case_id: str | None = None) -> int:
         with psycopg.connect(self._dsn) as connection:

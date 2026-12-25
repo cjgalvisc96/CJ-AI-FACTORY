@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 # The agent may not rewrite the checks that judge it, nor anything inside the Git directory.
-PROTECTED = (".git/", ".gitea/", ".github/", ".factory/")
+PROTECTED = (".git/", ".gitea/", ".github/", ".ai-factory/")
 MAX_FILE_CHARS = 12000
 MAX_CONTEXT_CHARS = 60000
 TEXT_SUFFIXES = {

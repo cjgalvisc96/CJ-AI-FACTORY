@@ -35,7 +35,7 @@ unless { context.killSwitch };
 
 // Stages that proceed without a human.
 permit (principal, action == Factory::Action::"auto", resource)
-when { context.stage != "release" && ["intake", "implement", "verify"].contains(context.stage) };
+when { context.stage != "release" && ["intake", "implement", "review"].contains(context.stage) };
 
 // Infrastructure- or security-touching work, anything an agent flagged, and anything that
 // tripped a guardrail always goes to a person, whatever the matrix says.
@@ -57,8 +57,9 @@ Set in `infra-live/factory-dev/us-east-1/terragrunt.stack.hcl`:
 
 | Stage | Environment | Mode |
 |-------|-------------|------|
-| intake, implement, verify | – | `AUTO` |
+| intake, implement, review | – | `AUTO` |
 | spec | – | `NOTIFY` |
+| verify (business review) | – | `APPROVAL` |
 | release | dev, test | `AUTO` |
 | release | staging | `NOTIFY` |
 | release | prod | `APPROVAL` |

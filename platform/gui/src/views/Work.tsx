@@ -5,7 +5,7 @@ import { Chip, Empty, Flags, Icon, Problem } from "../ui";
 import { Running } from "./Environments";
 import { UseCaseDetail } from "./UseCaseDetail";
 
-const ORDER = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "RELEASING", "MONITORING"];
+const ORDER = ["RECEIVED", "TRIAGING", "SPECIFYING", "IMPLEMENTING", "VERIFYING", "REVIEWING", "RELEASING", "MONITORING"];
 const STOPPED = ["REJECTED", "FAILED"];
 const needsPerson = (u: UseCase) => u.waitingForApproval || u.needsHuman;
 

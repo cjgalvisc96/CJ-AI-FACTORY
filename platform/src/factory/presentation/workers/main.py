@@ -28,7 +28,9 @@ def build(role: str, c: Container) -> Worker:
         )
     if role == "integrations":
         return Worker(
-            role, c.queue("integration-events"), handlers.integration_events(c.workflow_runner)
+            role,
+            c.queue("integration-events"),
+            handlers.integration_events(c.workflow_runner, c.ticket_sync),
         )
     raise SystemExit(f"unknown worker role '{role}'")
 

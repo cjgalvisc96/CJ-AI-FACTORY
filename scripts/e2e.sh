@@ -5,6 +5,7 @@
 #
 #   E2E_APPROVE_PROD=0     stop at the prod gate instead of approving it and merging the release PR
 #   E2E_ONLY=integrations  sign in and run only the integrations and workflows step
+#   E2E_ONLY=telemetry     run only the telemetry step
 set -uo pipefail
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
 API="${FACTORY_URL:-http://factory.cjf.localtest.me}/api/v1"
@@ -80,6 +81,21 @@ integrations() {
   check "the integration is disconnected" "$(code DELETE "/integrations/$hook")" 204
   curl -s -o /dev/null -u "$auth" -X DELETE "$GITEA/api/v1/users/$(jq -r .username <<<"$gitea")/tokens/e2e-$stamp"
 }
+telemetry() {
+  step "13. Telemetry: metrics, logs and traces reach Grafana through OpenTelemetry"
+  GRAFANA="${GRAFANA_URL:-http://grafana.cjf.localtest.me}"
+  grafana_auth="$(secret factory-dev factory/dev/grafana | jq -r '"\(.username):\(.password)"')"
+  source_of() { local uid="$1" path="$2"; shift 2; curl -s -u "$grafana_auth" -G "$GRAFANA/api/datasources/proxy/uid/$uid/$path" "$@"; }
+  metric() { source_of prometheus api/v1/query --data-urlencode "query=$1" | jq '(.data.result[0].value[1] // "0" | tonumber) > 0'; }
+  until_true 120 "stage durations are measured, the tech review included" metric 'sum(factory_stage_duration_seconds_count{stage="review"})'
+  until_true 60 "events are counted by type" metric 'sum(factory_events_total{type="stage.succeeded"})'
+  logs() { source_of loki loki/api/v1/label/service_name/values | jq '(.data // []) | index("factory-api") != null and index("factory-release") != null'; }
+  until_true 60 "the API's and the workers' logs are in Loki" logs
+  traced() { source_of loki loki/api/v1/query_range --data-urlencode 'query={service_namespace="factory"} | trace_id != ""' --data-urlencode limit=1 | jq '(.data.result | length) > 0'; }
+  until_true 60 "log lines carry the trace they belong to" traced
+  traces() { source_of tempo api/search --data-urlencode limit=1 | jq '(.traces // [] | length) > 0'; }
+  until_true 60 "traces are in Tempo" traces
+}
 finish() { printf '\n%s passed, %s failed\n' "$passed" "$failed"; [ "$failed" -eq 0 ]; }
 
 step "1. Delivery: every Argo CD application is synced and healthy"
@@ -111,10 +127,11 @@ check "a viewer cannot engage the kill switch" "$(code PUT /admin/kill-switch -d
 TOKEN="$ADMIN"
 check "an admin signs in" "$(api GET /me | jq -r .admin)" true
 if [ "${E2E_ONLY:-}" = integrations ]; then integrations; finish; exit; fi
+if [ "${E2E_ONLY:-}" = telemetry ]; then telemetry; finish; exit; fi
 
 step "3. Autonomy matrix comes from policy"
 matrix="$(api GET /autonomy | jq -c '[.matrix[] | "\(.stage)/\(.environment)=\(.mode)"] | sort')"
-check "the matrix matches the stack's lists" "$matrix" '["implement/factory=AUTO","intake/factory=AUTO","release/dev=AUTO","release/prod=APPROVAL","release/staging=NOTIFY","release/test=AUTO","spec/factory=NOTIFY","verify/factory=AUTO"]'
+check "the matrix matches the stack's lists" "$matrix" '["implement/factory=AUTO","intake/factory=AUTO","release/dev=AUTO","release/prod=APPROVAL","release/staging=NOTIFY","release/test=AUTO","review/factory=AUTO","spec/factory=NOTIFY","verify/factory=APPROVAL"]'
 
 step "4. Input guardrail"
 shared="$(secret factory-dev factory/dev/channels | jq -r .sharedSecret)"
@@ -128,17 +145,38 @@ gate="$(api GET "/usecases/$SUSPECT" | jq -r '.gates[] | select(.status == "PEND
 check "the person rejects it" "$(api POST "/approvals/$gate/decision" -d '{"decision":"rejected","feedback":"e2e: prompt injection"}' | jq -r .status)" REJECTED
 check "an unknown environment is refused" "$(code POST /usecases -d '{"title":"x","environments":["moon"]}')" 422
 
-step "5. A request travels from intake to staging on its own"
+step "5. A request travels from intake to staging; people approve the result and merge it"
 UC="$(api POST /usecases -d "$(jq -n --arg t "Report the build time in the health endpoint ($(date +%H%M%S))" '{title:$t, description:"Operators want to know when the running build was made.\n- /healthz reports it\n- Covered by a test"}')" | jq -r .id)"
 [[ "$UC" == uc-* ]] && ok "accepted as $UC" || bad "submission was not accepted"
 at_prod_gate() { api GET "/usecases/$UC" | jq '(.gates // []) | any(.stage == "release" and .environment == "prod" and .status == "PENDING")'; }
 stopped() { api GET "/usecases/$UC" | jq -r .status; }
+at_business_review() { api GET "/usecases/$UC" | jq '(.gates // []) | any(.stage == "verify" and .status == "PENDING")'; }
+until_true 1500 "the change waits for the business review" at_business_review
+gate="$(api GET "/usecases/$UC" | jq -r '.gates[] | select(.stage == "verify" and .status == "PENDING") | .id')"
+TOKEN="$VIEWER"; check "a viewer cannot approve the result" "$(code POST "/approvals/$gate/decision" -d '{"decision":"approved"}')" 403
+TOKEN="$ADMIN"; check "an approver approves the result" "$(api POST "/approvals/$gate/decision" -d '{"decision":"approved","feedback":"e2e: business review"}' | jq -r .status)" APPROVED
+in_tech_review() { api GET "/usecases/$UC" | jq '.status == "REVIEWING" and any(.runs[]; .stage == "review" and .status == "RUNNING")'; }
+until_true 240 "the factory waits for a developer instead of merging" in_tech_review
+tracker="$(secret shared-tooling shared/kanboard/admin)"; ticket="$(api GET "/usecases/$UC" | jq -r '.links.ticket | split("/") | last')"
+board() { curl -s -u "jsonrpc:$(jq -r .token <<<"$tracker")" -H 'Content-Type: application/json' "$(jq -r .url <<<"$tracker")/jsonrpc.php" -d "$(jq -n --arg m "$1" --argjson p "$2" '{jsonrpc:"2.0",id:1,method:$m,params:$p}')" | jq -c .result; }
+column() { board getColumn "{\"column_id\":$(board getTask "{\"task_id\":$ticket}" | jq .column_id)}" | jq -r .title; }
+in_column() { [ "$(column)" = "$1" ] && echo true; }
+until_true 120 "the ticket waits in 'Awaiting tech review' meanwhile" in_column "Awaiting tech review"
+gitea="$(secret shared-tooling shared/gitea/admin)"; auth="$(jq -r '"\(.username):\(.password)"' <<<"$gitea")"
+bot="$(secret shared-tooling shared/gitea/factory-bot | jq -r '"\(.username):\(.password)"')"
+pull="$(api GET "/usecases/$UC" | jq -r '.links.pullRequest | split("/") | last')"
+merge() { curl -s -o /dev/null -w '%{http_code}' -u "$1" -X POST "$GITEA/api/v1/repos/factory/demo-app/pulls/$pull/merge" -H 'Content-Type: application/json' -d '{"Do":"squash","delete_branch_after_merge":true}'; }
+check "the factory's bot is not allowed to merge" "$(merge "$bot")" 405
+check "a developer merges the pull request" "$(merge "$auth")" 200
 waited=0; until [ "$(at_prod_gate)" = "true" ] || [[ "$(stopped)" =~ REJECTED|FAILED ]] || [ "$waited" -ge 1800 ]; do sleep 15; waited=$((waited + 15)); done
 detail="$(api GET "/usecases/$UC")"
 check "reached the prod gate (${waited}s)" "$(at_prod_gate)" true
-check "intake, spec, implement, verify and three releases succeeded" "$(jq -c '[.runs[] | select(.status == "SUCCEEDED") | "\(.stage)/\(.environment)"]' <<<"$detail")" '["intake/factory","spec/factory","implement/factory","verify/factory","release/dev","release/test","release/staging"]'
+check "intake, spec, implement, verify, review and three releases succeeded" "$(jq -c '[.runs[] | select(.status == "SUCCEEDED") | "\(.stage)/\(.environment)"]' <<<"$detail")" '["intake/factory","spec/factory","implement/factory","verify/factory","review/factory","release/dev","release/test","release/staging"]'
 check "a ticket and a pull request are linked" "$(jq '.links | has("ticket") and has("pullRequest")' <<<"$detail")" true
-check "gates were answered by policy, none by a person yet" "$(jq -c '[.gates[] | select(.status == "APPROVED") | .decidedBy] | unique' <<<"$detail")" '["policy"]'
+check "the ticket is tagged for the factory and the app" "$(board getTaskTags "{\"task_id\":$ticket}" | jq -c '[.[]] | map(select(startswith("ai:") or startswith("app:"))) | sort')" '["ai:factory","app:demo-app"]'
+waiting() { [ "$(column)" = "Awaiting review" ] && echo true; }
+until_true 120 "the ticket waits in 'Awaiting review' while prod waits for a person" waiting
+check "only the business review was answered by a person" "$(jq -c '[.gates[] | select(.status == "APPROVED" and .decidedBy != "policy") | .stage]' <<<"$detail")" '["verify"]'
 envs="$(api GET /environments)"
 digest="$(jq -r --arg u "$UC" '[.[] | select(.current.useCaseId == $u) | .current.digest] | unique | join(",")' <<<"$envs")"
 [[ "$digest" == sha256:* && "$digest" != *,* ]] && ok "dev, test and staging run one digest (${digest:0:19})" || bad "environments do not share one digest: $digest"
@@ -194,6 +232,10 @@ if [ "${E2E_APPROVE_PROD:-1}" = "1" ]; then
   until_true 1200 "the request is live" is_live
   check "prod runs the same digest" "$(api GET /environments | jq -r '.[] | select(.environment == "prod") | .current.digest')" "$digest"
   check "demo-prod answers" "$(curl -s -o /dev/null -w '%{http_code}' "http://demo-prod.cjf.localtest.me/")" 200
+  completed() { [ "$(column)" = "Completed" ] && echo true; }
+  until_true 120 "the ticket ends in 'Completed'" completed
 fi
+
+telemetry
 
 finish

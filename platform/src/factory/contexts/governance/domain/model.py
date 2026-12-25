@@ -35,7 +35,9 @@ STATUS_BY_DECISION = {
     Decision.REJECTED: GateStatus.REJECTED,
 }
 
-REWORKABLE_STAGES = frozenset({Stage.INTAKE, Stage.SPEC, Stage.IMPLEMENT, Stage.VERIFY})
+REWORKABLE_STAGES = frozenset(
+    {Stage.INTAKE, Stage.SPEC, Stage.IMPLEMENT, Stage.VERIFY, Stage.REVIEW}
+)
 
 
 def resolve_mode(*, run: bool, auto: bool, notify: bool) -> AutonomyMode:

@@ -65,10 +65,11 @@ ci_secret FACTORY_STATUS_TOKEN "$(curl -sS -u "$BOT_USER:$BOT_PASS" -H 'Content-
   -X POST "$GITEA/api/v1/users/$BOT_USER/tokens" -d '{"name":"ci-status","scopes":["write:repository"]}' | jq -r .sha1)"
 echo "ci: variables, signing key and status token set"
 
-# demo-app: changes reach main only through a pull request with a green required check
+# demo-app: changes reach main only through a pull request with a green required check, and
+# only a person may merge it: the factory's bot is not on the merge list
 # (the bootstrap administrator may still push, to seed and repair the repository).
-protection="$(jq -n --arg bot "$BOT_USER" --arg admin "$ADMIN_USER" '{branch_name:"main", rule_name:"main", enable_push:true, enable_push_whitelist:true, push_whitelist_usernames:[$admin], enable_merge_whitelist:true,
-  merge_whitelist_usernames:[$bot], enable_status_check:true, status_check_contexts:["ci / verify (pull_request)"], block_on_outdated_branch:false}')"
+protection="$(jq -n --arg admin "$ADMIN_USER" '{branch_name:"main", rule_name:"main", enable_push:true, enable_push_whitelist:true, push_whitelist_usernames:[$admin], enable_merge_whitelist:true,
+  merge_whitelist_usernames:[$admin], enable_status_check:true, status_check_contexts:["ci / verify (pull_request)"], block_on_outdated_branch:false}')"
 api POST "/repos/$ORG/demo-app/branch_protections" -d "$protection" -o /dev/null
 api PATCH "/repos/$ORG/demo-app/branch_protections/main" -d "$protection" -o /dev/null
 echo "demo-app: main is protected"
@@ -79,6 +80,20 @@ export KUBECONFIG="$ROOT/.local/kube/hub.yaml"
 kubectl create namespace gitea-runner --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n gitea-runner create secret generic runner-registration --from-literal=token="$token" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 echo "runner: registration secret applied"
+
+# --- ticket tracker ---------------------------------------------------------------------------
+# Kanboard ships with a well-known administrator. Replace it with one whose password is in
+# Secrets Manager; agents never use either, they have the API token.
+tracker="$(secret shared-tooling shared/kanboard/admin)"; TICKETS="$(jq -r .url <<<"$tracker")"
+board() { curl -sS -u "jsonrpc:$(jq -r .token <<<"$tracker")" -H 'Content-Type: application/json' "$TICKETS/jsonrpc.php" \
+  -d "$(jq -n --arg m "$1" --argjson p "$2" '{jsonrpc: "2.0", id: 1, method: $m, params: $p}')" | jq -c .result; }
+tracker_admin="$(jq -r .username <<<"$tracker")"
+if [ "$(board getUserByName "$(jq -n --arg u "$tracker_admin" '{username: $u}')")" = null ]; then
+  board createUser "$(jq -c '{username, password, role: "app-admin"}' <<<"$tracker")" >/dev/null
+fi
+default_admin="$(board getUserByName '{"username":"admin"}' | jq -r '.id // empty')"
+[ -z "$default_admin" ] || board removeUser "$(jq -n --argjson id "$default_admin" '{user_id: $id}')" >/dev/null
+echo "tickets: administrator $tracker_admin (password in shared/kanboard/admin), default account removed"
 
 # --- sign-in users -----------------------------------------------------------------------------
 sso="$(secret shared-tooling shared/keycloak/admin)"; SSO="$(jq -r .url <<<"$sso")"

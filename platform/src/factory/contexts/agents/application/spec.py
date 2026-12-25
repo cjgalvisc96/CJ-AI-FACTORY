@@ -64,6 +64,8 @@ class SpecAgent:
             prompt=prompt,
             required=("problem", "acceptanceCriteria"),
             fallback=lambda: self._heuristic(work, task.human_feedback),
+            tier=work.model,
+            budget=work.budget,
         )
         spec = answer.data
         infra_changes = [str(c) for c in spec.get("infraChanges") or []]

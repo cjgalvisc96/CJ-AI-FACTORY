@@ -1,5 +1,5 @@
-# Gitea is the factory's Git host, ticket tracker and CI system (the plan's GitHub/Jira/Actions
-# slot). It has to exist before Argo CD has anything to sync, so it is a Terragrunt-owned
+# Gitea is the factory's Git host and CI system (the plan's GitHub/Actions slot; tickets live
+# in the tracker, see ../kanboard). It has to exist before Argo CD has anything to sync, so it is a Terragrunt-owned
 # bootstrap add-on on the hub rather than an Argo application.
 terraform {
   required_version = ">= 1.8"

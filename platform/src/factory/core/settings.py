@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     git_org: str = Field("factory", validation_alias="GIT_ORG")
     git_username: str = Field("", validation_alias="GIT_USERNAME")
     git_password: str = Field("", validation_alias="GIT_PASSWORD")
+    tickets_url: str = Field("", validation_alias="TICKETS_URL")
+    tickets_token: str = Field("", validation_alias="TICKETS_TOKEN")
     argocd_url: str = Field("", validation_alias="ARGOCD_URL")
     argocd_token: str = Field("", validation_alias="ARGOCD_TOKEN")
 

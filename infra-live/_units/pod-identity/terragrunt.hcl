@@ -46,8 +46,9 @@ dependency "authorization" {
 dependency "secrets" {
   config_path = "../secrets"
   mock_outputs = {
-    git_secret_arn    = "arn:aws:secretsmanager:us-east-1:000000000000:secret:mock-git"
-    argocd_secret_arn = "arn:aws:secretsmanager:us-east-1:000000000000:secret:mock-argocd"
+    git_secret_arn     = "arn:aws:secretsmanager:us-east-1:000000000000:secret:mock-git"
+    tickets_secret_arn = "arn:aws:secretsmanager:us-east-1:000000000000:secret:mock-tickets"
+    argocd_secret_arn  = "arn:aws:secretsmanager:us-east-1:000000000000:secret:mock-argocd"
   }
   mock_outputs_allowed_terraform_commands = ["validate", "plan", "init"]
 }
@@ -96,6 +97,10 @@ inputs = {
         contains(["intake", "spec", "coding", "verification", "release"], role) ? [
           { actions = ["secretsmanager:GetSecretValue"], resources = [dependency.secrets.outputs.git_secret_arn] },
         ] : [],
+        # Intake files the ticket and spec comments on it.
+        contains(["intake", "spec"], role) ? [
+          { actions = ["secretsmanager:GetSecretValue"], resources = [dependency.secrets.outputs.tickets_secret_arn] },
+        ] : [],
         role == "release" ? [
           { actions = ["secretsmanager:GetSecretValue"], resources = [dependency.secrets.outputs.argocd_secret_arn] },
         ] : [],
@@ -138,7 +143,7 @@ inputs = {
           { actions = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:Query"],
           resources = [dependency.data.outputs.table_arn] },
           { actions = ["kms:Decrypt", "kms:GenerateDataKey"], resources = [dependency.data.outputs.kms_key_arn] },
-          { actions = ["secretsmanager:GetSecretValue"], resources = [local.integration_secrets] },
+          { actions = ["secretsmanager:GetSecretValue"], resources = [local.integration_secrets, dependency.secrets.outputs.tickets_secret_arn] },
           # The "AWS" integration publishes to topics in this account named for the factory.
           { actions = ["sns:Publish"], resources = ["arn:aws:sns:${local.region.name}:${local.account.account_id}:factory-${local.env}-*"] },
           { actions = ["ssm:GetParameter", "ssm:GetParametersByPath"], resources = [local.ssm] },

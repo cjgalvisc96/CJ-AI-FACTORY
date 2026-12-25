@@ -34,8 +34,8 @@ class TestSafePath:
             ".git",
             ".gitea/workflows/ci.yaml",
             ".github/workflows/ci.yaml",
-            ".factory/config.json",
-            ".factory",
+            ".ai-factory/config.json",
+            ".ai-factory",
         ],
     )
     def test_the_git_directory_and_the_checks_that_judge_the_agent_are_protected(self, path):
@@ -43,7 +43,7 @@ class TestSafePath:
 
     @pytest.mark.parametrize(
         "path",
-        ["./.git/hooks/pre-commit", "./.gitea/workflows/ci.yaml", ".//.github/x", "./.factory"],
+        ["./.git/hooks/pre-commit", "./.gitea/workflows/ci.yaml", ".//.github/x", "./.ai-factory"],
     )
     def test_protection_cannot_be_sidestepped_with_a_dot_segment(self, path):
         assert not safe_path(path)

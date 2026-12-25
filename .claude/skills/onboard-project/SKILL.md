@@ -7,10 +7,12 @@ description: >-
 
 # Skill: Onboard a project
 
-1. **Code repository** (model: `repos/demo-app`): `.factory/config.json` with the `verify`
-   command the sandbox runs; `.gitea/workflows/ci.yaml` that (a) reports a required check on
+1. **Code repository** (model: `repos/demo-app`): `.ai-factory/checks.json` with the `verify`
+   command the sandbox runs, and `.ai-factory/factory.yml` with the app's settings (owner,
+   reviewers, limits, terms per complexity); `.gitea/workflows/ci.yaml` that (a) reports a required check on
    pull requests and (b) on `main` builds, scans, signs and pushes the image and posts its digest
-   as the `factory/image` commit status. Protect `main`: pull request + required check.
+   as the `factory/image` commit status. Protect `main`: pull request + required check,
+   and a merge list of people only (never the factory's bot).
 2. **Registry**: add the repository to `infra-live/shared-tooling/us-east-1/ecr`.
 3. **GitOps repository** (model: `repos/gitops-demo`): `chart/` with a Rollout and an
    AnalysisTemplate, `envs/<env>/values.yaml` with `image.digest`.

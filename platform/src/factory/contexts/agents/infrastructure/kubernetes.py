@@ -21,10 +21,11 @@ class KubernetesSandboxes:
         service_account: str,
         deadline_seconds: int,
         environment: dict[str, str],
+        models: dict[str, str],
         api: str = "https://kubernetes.default.svc",
     ) -> None:
         self._namespace, self._image, self._service_account = namespace, image, service_account
-        self._deadline, self._environment = deadline_seconds, environment
+        self._deadline, self._environment, self._models = deadline_seconds, environment, models
         self._http = httpx.Client(base_url=api, verify=str(_SERVICE_ACCOUNT / "ca.crt"), timeout=30)
 
     def _call(
@@ -134,6 +135,7 @@ class KubernetesSandboxes:
                     "SANDBOX_INSTRUCTIONS": spec.instructions,
                     "SANDBOX_USE_CASE": spec.use_case_id,
                     "SANDBOX_GIT_TOKEN": spec.git_token.value,
+                    "SANDBOX_MODEL_ID": self._models.get(spec.model) or self._models["default"],
                 },
             },
         )

@@ -7,18 +7,45 @@ model. The same steps are a skill for AI agents in `.claude/skills/onboard-proje
 
 **In the code repository**
 
-- `.factory/config.json`
+- `.ai-factory/`, owned by the app's team and changed by pull request. Agents cannot write
+  to it.
+
+    `checks.json` — `verify` is the command a sandbox runs before it is allowed to push:
 
     ```json
     { "verify": ["python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."] }
     ```
 
-    `verify` is the command a sandbox runs before it is allowed to push.
+    `factory.yml` — the app's settings (optional; without it the factory defaults apply):
+
+    ```yaml
+    version: 1
+    app: demo-app            # the name in the project catalog
+    enabled: true            # false: the factory takes no new tasks for this app
+    owner: admins
+    reviewers:
+      business: approvers    # approve the result
+      tech: admins           # review and merge the pull request
+    limits:
+      open_tasks: 20
+      monthly_budget: 200    # in the currency of the factory's price list
+    tasks:                   # by the complexity intake gives a request
+      low:    { models: [small],          budget: 5,   number_of_retries: 1, sandbox: { ttl_hours: 24 } }
+      medium: { models: [small, default], budget: 30,  number_of_retries: 2, sandbox: { ttl_hours: 72 } }
+      high:   { models: [default],        budget: 100, number_of_retries: 3, sandbox: { ttl_hours: 168 } }
+    ```
+
+    `models` are the factory's model tiers; a retry moves on to the next in the list. All
+    three levels are required. An invalid file stops new tasks and the message lists every
+    field that is wrong.
+
+    `AGENTS.md` — optional rules for agents working in the repository.
 
 - A CI workflow that reports **one required check on pull requests** and, on `main`, builds,
   scans, signs and pushes the image and then posts the digest as a commit status with the
   context `factory/image` and the digest in the description.
-- `main` protected: changes through pull requests, the required check must be green.
+- `main` protected: changes through pull requests, the required check must be green, and the
+  merge list names people only. The factory's bot must not be on it.
 
 **In the GitOps repository**
 

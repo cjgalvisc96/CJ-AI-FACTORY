@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from factory.contexts.agents.application.reasoning import Reasoner
+from factory.contexts.agents.domain.harness import AppSettings, TaskLevel
 from factory.contexts.agents.domain.model import (
     AgentTask,
     EnvironmentTarget,
@@ -78,6 +79,24 @@ def make_project(name: str = "shop", **overrides: Any) -> Project:
     return Project(**(arguments | overrides))
 
 
+def make_settings(**overrides: Any) -> AppSettings:
+    arguments: dict[str, Any] = {
+        "app": "shop",
+        "enabled": True,
+        "owner": "shop-owners",
+        "business_reviewers": "shop-business",
+        "tech_reviewers": "shop-developers",
+        "open_tasks": 3,
+        "monthly_budget": 200.0,
+        "levels": {
+            "low": TaskLevel(("small",), 5.0, 1, 24),
+            "medium": TaskLevel(("small", "default"), 30.0, 2, 72),
+            "high": TaskLevel(("default",), 100.0, 3, 168),
+        },
+    }
+    return AppSettings(**(arguments | overrides))
+
+
 def make_work(use_case_id: str = "uc-1", **overrides: Any) -> WorkItem:
     arguments: dict[str, Any] = {
         "id": use_case_id,
@@ -143,6 +162,7 @@ def make_reasoner(
     audit: RecordingAudit | None = None,
     use_case_budget: int = 100_000,
     daily_budget: int = 1_000_000,
+    prices: dict[str, dict[str, float]] | None = None,
 ) -> tuple[Reasoner, ScriptedLlm]:
     """A real Reasoner over a scripted model. Dict replies are sent as JSON."""
     llm = ScriptedLlm(*(json.dumps(r) if isinstance(r, dict) else r for r in replies))
@@ -153,5 +173,6 @@ def make_reasoner(
         metrics or FakeMetrics(),
         use_case_budget,
         daily_budget,
+        prices or {},
     )
     return reasoner, llm

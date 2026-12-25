@@ -76,9 +76,13 @@ class TestSetDigest:
 
 
 class World:
-    def __init__(self, *rollout, limits=None, smoke=True, merge_commits=True, values=OLD_VALUES):
+    def __init__(
+        self, *rollout, limits=None, smoke=True, merge_commits=True, values=OLD_VALUES, merged=True
+    ):
         self.code = FakeCodeHost(produces_merge_commits=merge_commits)
         self.change = self.code.seed_pull_request(REPO, "factory/7-export")
+        if merged:
+            self.code.developer_merges(REPO, 1)
         self.code.set_statuses(REPO, "merge-1", IMAGE_BUILT)
         if values is not None:
             for path in ("envs/dev/values.yaml", "envs/prod/values.yaml"):
@@ -112,12 +116,11 @@ class World:
 
 
 class TestDirectRelease:
-    def test_merges_pins_the_digest_in_git_and_records_the_deployment(self):
+    def test_pins_the_digest_in_git_and_records_the_deployment(self):
         world = World()
 
         result = world.handle()
 
-        assert world.code.merged == [(REPO, 1)]
         assert world.values("dev") == NEW_VALUES
         assert world.values("prod") == OLD_VALUES
         (write,) = world.code.writes
@@ -141,15 +144,14 @@ class TestDirectRelease:
         assert result.links == {}
         assert result.outcome is Outcome.OK
 
-    def test_a_pull_request_that_is_already_merged_is_not_merged_again(self):
-        world = World()
-        world.code.merge(REPO, 1)
-        world.code.merged.clear()
-
+    @pytest.mark.parametrize("world", [World(merged=False), World(merge_commits=False)])
+    def test_a_pull_request_nobody_merged_is_never_merged_by_the_factory(self, world):
         result = world.handle()
 
-        assert world.code.merged == []
-        assert result.facts["merge_commit"] == "merge-1"
+        assert result.outcome is Outcome.FAILED
+        assert result.summary == "PR #1 is not merged; a developer merges it"
+        assert world.values() == OLD_VALUES
+        assert world.code.writes == []
 
     def test_promotion_reuses_the_merge_commit_and_digest_of_earlier_environments(self):
         world = World()
@@ -157,7 +159,6 @@ class TestDirectRelease:
 
         result = world.handle(work, environment="prod")
 
-        assert world.code.merged == []
         assert world.values("prod") == NEW_VALUES
         assert world.ledger.records[0].commit == "abc"
         assert result.facts == {"image_digest": DIGEST, "merge_commit": "abc"}
@@ -179,16 +180,6 @@ class TestDirectRelease:
         assert result.outcome is Outcome.OK
         assert len(world.ledger.records) == 1
 
-    def test_a_merge_without_merge_commit_is_retried_later(self):
-        world = World(merge_commits=False)
-
-        with pytest.raises(RetryableError, match="PR #1 has no merge commit yet"):
-            world.handle()
-
-        assert world.code.writes == []
-
-
-class TestImageDigest:
     def test_waits_for_ci_to_publish_the_digest(self):
         world = World()
         world.code.set_statuses(
@@ -304,7 +295,6 @@ class TestReleaseThroughApprovalPullRequest:
             f"Release shop {SHORT} to prod (uc-1)",
         )
         assert "Use case `uc-1`" in opened["body"]
-        assert world.code.merged == [(REPO, 1)]
         assert world.sleeper.slept == [10, 10]
         assert world.beats == 2
         assert world.values("prod") == NEW_VALUES

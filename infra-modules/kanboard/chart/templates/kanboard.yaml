@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kanboard-api
+stringData:
+  API_AUTHENTICATION_TOKEN: {{ required "apiToken is required" .Values.apiToken | quote }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kanboard-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: {{ .Values.storage }} } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kanboard
+  labels: { app.kubernetes.io/name: kanboard }
+spec:
+  replicas: 1
+  # SQLite on one volume: never two pods at once.
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: kanboard } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kanboard }
+      annotations:
+        checksum/token: {{ .Values.apiToken | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: kanboard
+          image: {{ required "image is required" .Values.image | quote }}
+          # The upstream image starts nginx and php-fpm from a root supervisor and writes its
+          # runtime files in place, so it cannot run non-root or read-only as our own images do.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL], add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE, DAC_OVERRIDE] }
+          envFrom: [{ secretRef: { name: kanboard-api } }]
+          ports: [{ name: http, containerPort: 80 }]
+          readinessProbe: { httpGet: { path: /healthcheck, port: http }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 25m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          volumeMounts: [{ name: data, mountPath: /var/www/app/data }]
+      volumes: [{ name: data, persistentVolumeClaim: { claimName: kanboard-data } }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kanboard
+spec:
+  type: NodePort
+  selector: { app.kubernetes.io/name: kanboard }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kanboard
+spec:
+  ingressClassName: alb
+  rules:
+    - host: {{ required "host is required" .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: kanboard, port: { name: http } } }

@@ -1,5 +1,6 @@
 from typing import Any, Protocol
 
+from factory.contexts.agents.domain.harness import AppSettings
 from factory.contexts.agents.domain.model import (
     CommitStatus,
     Deployment,
@@ -7,12 +8,14 @@ from factory.contexts.agents.domain.model import (
     Finding,
     LlmReply,
     Project,
+    ProjectLoad,
     PullRequest,
     SandboxSpec,
     SandboxState,
     ScopedToken,
     Screened,
     Ticket,
+    TicketState,
     WorkItem,
 )
 from factory.contexts.shared.domain.stages import Stage
@@ -35,6 +38,10 @@ class TicketTracker(Protocol):
 
     def comment(self, repository: str, number: int, body: str) -> None: ...
 
+    def move(self, repository: str, number: int, status: str) -> None:
+        """Put the ticket under one of `TICKET_STATUSES`; a ticket that is gone is ignored."""
+        ...
+
 
 class CodeHost(Protocol):
     def mint_token(self, name: str) -> ScopedToken: ...
@@ -50,8 +57,6 @@ class CodeHost(Protocol):
     ) -> PullRequest: ...
 
     def pull_request(self, repository: str, number: int) -> PullRequest: ...
-
-    def merge(self, repository: str, number: int) -> None: ...
 
     def diff(self, repository: str, number: int) -> str: ...
 
@@ -92,6 +97,12 @@ class ProjectCatalog(Protocol):
     def get(self, name: str) -> Project: ...
 
 
+class Harness(Protocol):
+    def settings(self, project: Project) -> AppSettings | None:
+        """The app's own factory settings; None when its repository has not registered."""
+        ...
+
+
 class DeploymentLedger(Protocol):
     def record(self, record: DeploymentRecord) -> None: ...
 
@@ -110,6 +121,12 @@ class UseCaseJournal(Protocol):
     """How agents read and write use cases without importing that context."""
 
     def work_item(self, use_case_id: str) -> WorkItem: ...
+
+    def load(self, tenant_id: str, project: str) -> ProjectLoad: ...
+
+    def ticket_state(self, use_case_id: str) -> TicketState | None:
+        """None while the use case has no ticket, or when the use case is unknown."""
+        ...
 
     def begin(self, use_case_id: str, stage: Stage, environment: str, task_token: str) -> Any:
         """Open a stage run; the returned handle is opaque and goes back into `finish`."""

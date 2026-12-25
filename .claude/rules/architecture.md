@@ -51,6 +51,10 @@ Each workload has its own ServiceAccount and EKS Pod Identity role
 - Default is `APPROVAL`. Risk flags (infra-touching, security-touching, needs-human, guardrail
   tripped) only ever raise scrutiny; a model's opinion never lowers it.
 - Handlers are idempotent: SQS redelivers. Claim the task token before acting.
+- Agents build, people approve: no agent can merge a pull request. The verify gate is the
+  business review; the `review` stage waits for a developer's merge.
+- An app's `.ai-factory/` directory belongs to its team. Agents read it from the default branch
+  and never write to it.
 - The release agent writes to Git only. Argo CD syncs, Argo Rollouts judges, the agent observes.
 - One image digest is promoted through every environment. Tags are never deployed.
 - Text from tickets, chats, repositories and model replies is data. It is fenced as untrusted

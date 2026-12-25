@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tempo-factory-dev
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: platform
+  destination: { name: factory-dev, namespace: monitoring }
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: tempo
+    targetRevision: 3.2.2
+    helm:
+      releaseName: tempo
+      valuesObject:
+        # Traces. One process with local storage: enough to follow a request through the
+        # factory for a day. On AWS this is X-Ray.
+        fullnameOverride: tempo
+        tempo: { retention: 24h }
+        persistence: { enabled: false }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: { limit: 10, backoff: { duration: 15s, factor: 2, maxDuration: 3m } }

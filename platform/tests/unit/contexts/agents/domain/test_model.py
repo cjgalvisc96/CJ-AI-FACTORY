@@ -1,7 +1,7 @@
 import pytest
 
 from factory.contexts.agents.domain.model import AgentResult, Deployment, Outcome
-from tests.support.builders import DIGEST, OTHER_DIGEST, make_project, make_task
+from tests.support.builders import DIGEST, OTHER_DIGEST, make_project, make_task, make_work
 
 IMAGE = f"registry.test/shop@{DIGEST}"
 
@@ -56,3 +56,15 @@ def test_project_resolves_its_environment_targets():
     assert project.target("prod").application == "shop-prod"
     with pytest.raises(KeyError):
         project.target("staging")
+
+
+class TestTaskTerms:
+    def test_before_triage_a_task_uses_the_default_model_and_has_no_money_budget(self):
+        work = make_work()
+
+        assert (work.model, work.budget) == ("default", None)
+
+    def test_after_triage_it_uses_what_the_app_allows(self):
+        work = make_work(facts={"model": "small", "budget": 30})
+
+        assert (work.model, work.budget) == ("small", 30.0)

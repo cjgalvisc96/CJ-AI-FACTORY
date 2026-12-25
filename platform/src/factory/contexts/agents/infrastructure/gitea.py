@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import httpx
 
-from factory.contexts.agents.domain.model import CommitStatus, PullRequest, ScopedToken, Ticket
+from factory.contexts.agents.domain.model import CommitStatus, PullRequest, ScopedToken
 from factory.contexts.shared.domain.errors import RetryableError
 
 
@@ -38,52 +38,17 @@ class Gitea:
     def _repo(self, repository: str) -> str:
         return f"/repos/{self._org}/{repository}"
 
-    # --- tickets --------------------------------------------------------------------------
-
-    def find_open(self, repository: str, title: str) -> Ticket | None:
-        issues = self._call(
-            "GET",
-            f"{self._repo(repository)}/issues",
-            params={"state": "open", "type": "issues", "q": title},
-        ).json()
-        for issue in issues:
-            if issue["title"].strip().lower() == title.strip().lower():
-                return Ticket(issue["number"], issue["html_url"], issue["title"])
-        return None
-
-    def create(self, repository: str, title: str, body: str, labels: list[str]) -> Ticket:
-        issue = self._call(
-            "POST",
-            f"{self._repo(repository)}/issues",
-            json={"title": title, "body": body, "labels": self._label_ids(repository, labels)},
-        ).json()
-        return Ticket(issue["number"], issue["html_url"], issue["title"])
+    # --- code host ------------------------------------------------------------------------
 
     def comment(self, repository: str, number: int, body: str) -> None:
         self._call(
             "POST", f"{self._repo(repository)}/issues/{number}/comments", json={"body": body}
         )
 
-    def _label_ids(self, repository: str, names: list[str]) -> list[int]:
-        existing = {
-            label["name"]: label["id"]
-            for label in self._call(
-                "GET", f"{self._repo(repository)}/labels", params={"limit": 100}
-            ).json()
-        }
-        for name in names:
-            if name not in existing:
-                created = self._call(
-                    "POST",
-                    f"{self._repo(repository)}/labels",
-                    json={"name": name, "color": "#5b6ee1"},
-                ).json()
-                existing[name] = created["id"]
-        return [existing[name] for name in names]
-
-    # --- code host ------------------------------------------------------------------------
-
     def mint_token(self, name: str) -> ScopedToken:
+        # A worker that died mid-attempt leaves its token behind, and the redelivered task
+        # asks for the same name: the old one is dropped first.
+        self._call("DELETE", f"/users/{self._username}/tokens/{quote(name)}", ok=(204, 404))
         token = self._call(
             "POST",
             f"/users/{self._username}/tokens",
@@ -120,17 +85,6 @@ class Gitea:
 
     def pull_request(self, repository: str, number: int) -> PullRequest:
         return _pull(self._call("GET", f"{self._repo(repository)}/pulls/{number}").json())
-
-    def merge(self, repository: str, number: int) -> None:
-        response = self._call(
-            "POST",
-            f"{self._repo(repository)}/pulls/{number}/merge",
-            json={"Do": "squash", "delete_branch_after_merge": True},
-            ok=(200, 204, 405, 409),
-        )
-        if response.status_code in (405, 409):
-            # Not mergeable yet: required checks still running or a required review is missing.
-            raise RetryableError(f"PR #{number} cannot be merged yet: {response.text[:200]}")
 
     def diff(self, repository: str, number: int) -> str:
         return self._call("GET", f"{self._repo(repository)}/pulls/{number}.diff").text
@@ -204,4 +158,5 @@ def _pull(data: dict[str, Any]) -> PullRequest:
         merged=bool(data.get("merged")),
         open=data["state"] == "open",
         merge_commit_sha=data.get("merge_commit_sha") if data.get("merged") else None,
+        merged_by=str((data.get("merged_by") or {}).get("login") or ""),
     )

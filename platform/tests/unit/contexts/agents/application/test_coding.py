@@ -16,7 +16,8 @@ PENDING = {"ci/build": CommitStatus("pending")}
 RUNNING = SandboxState("running")
 CRASHED = SandboxState("failed", log_tail="Traceback: boom")
 WORK = make_work(
-    facts={"ticket_number": 7, "ticket_title": "CSV export of orders", "spec_key": "spec.md"}
+    facts={"ticket_number": 7, "ticket_title": "CSV export of orders", "spec_key": "spec.md"},
+    links={"ticket": "https://tickets.test/task/7"},
 )
 
 
@@ -64,8 +65,8 @@ def test_a_green_first_attempt_ends_with_an_open_pull_request():
         "repository": REPO,
         "branch": BRANCH,
         "base": "main",
-        "title": "CSV export of orders (#7)",
-        "body": "Closes #7\n\nUse case `uc-1`.\n\nImplemented the change",
+        "title": "CSV export of orders (ticket 7)",
+        "body": "Ticket: https://tickets.test/task/7\n\nUse case `uc-1`.\n\nImplemented the change",
     }
     assert result.outcome is Outcome.OK
     assert result.summary == "PR #1 is green after 1 attempt(s)"
@@ -97,7 +98,7 @@ def test_without_ticket_or_spec_the_use_case_itself_names_the_work():
     spec = world.sandboxes.launched[0]
     assert spec.branch == "factory/uc-1-add-csv-export"
     assert spec.instructions == "Customers want to export orders as CSV."
-    assert world.code.opened[0]["title"] == "Add CSV export (#uc-1)"
+    assert world.code.opened[0]["title"] == "Add CSV export (ticket uc-1)"
     assert result.facts["branch"] == "factory/uc-1-add-csv-export"
 
 
@@ -324,3 +325,40 @@ class TestInfrastructureProposal:
 
         assert world.code.writes == []
         assert "infraPullRequest" not in result.links
+
+
+class TestAppSettings:
+    WORK = make_work(
+        facts=WORK.facts | {"retries": 1, "models": ["small", "default"], "model": "small"}
+    )
+
+    def test_the_apps_retries_bound_the_loop_and_later_attempts_use_the_next_model(self):
+        world = World([CRASHED], [CRASHED], limits=CodingLimits(max_attempts=5, poll_seconds=10))
+
+        result = world.handle(self.WORK)
+
+        assert [s.model for s in world.sandboxes.launched] == ["small", "default"]
+        assert result.outcome is Outcome.NEEDS_HUMAN
+        assert result.summary == "No green pull request after 2 attempts"
+        assert result.output == {"attempts": 2}
+
+    def test_without_app_settings_the_factory_defaults_apply(self):
+        world = World()
+        world.ci(GREEN)
+
+        world.handle()
+
+        assert [s.model for s in world.sandboxes.launched] == ["default"]
+
+    def test_a_change_under_the_apps_harness_is_never_offered_for_review(self):
+        world = World()
+        world.code.diffs[(REPO, 1)] = "--- a/.ai-factory/factory.yml\n+++ b/.ai-factory/factory.yml"
+
+        result = world.handle(self.WORK)
+
+        assert result.outcome is Outcome.NEEDS_HUMAN
+        assert len(world.sandboxes.launched) == 2
+        assert "## The previous attempt changed `.ai-factory/`" in (
+            world.sandboxes.launched[1].instructions
+        )
+        assert world.sleeper.slept == []

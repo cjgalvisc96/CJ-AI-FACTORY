@@ -69,7 +69,10 @@ class ReleaseAgent:
     def handle(self, task: AgentTask, work: WorkItem, beat: Heartbeat) -> AgentResult:
         project = self._projects.get(work.project)
         target = project.target(task.environment)
-        commit = self._merge(project, work)
+        try:
+            commit = self._merge_commit(project, work)
+        except ReleaseBlockedError as error:
+            return AgentResult(Outcome.FAILED, str(error))
         try:
             digest = str(work.facts.get("image_digest") or self._await_image(project, commit, beat))
         except ReleaseBlockedError as error:
@@ -127,15 +130,13 @@ class ReleaseAgent:
             facts=facts,
         )
 
-    def _merge(self, project: Project, work: WorkItem) -> str:
+    def _merge_commit(self, project: Project, work: WorkItem) -> str:
+        """The factory has no way to merge: a developer did, in the tech review."""
         if commit := work.facts.get("merge_commit"):
             return str(commit)
         pull = self._code.pull_request(project.repository, int(work.facts["pull_request"]))
-        if not pull.merged:
-            self._code.merge(project.repository, pull.number)
-            pull = self._code.pull_request(project.repository, pull.number)
-        if not pull.merge_commit_sha:
-            raise RetryableError(f"PR #{pull.number} has no merge commit yet")
+        if not pull.merged or not pull.merge_commit_sha:
+            raise ReleaseBlockedError(f"PR #{pull.number} is not merged; a developer merges it")
         return pull.merge_commit_sha
 
     def _await_image(self, project: Project, commit: str, beat: Heartbeat) -> str:

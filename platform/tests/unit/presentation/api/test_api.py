@@ -539,6 +539,7 @@ class TestAutonomyAndAdministration:
             ("spec", "factory", "APPROVAL"),
             ("implement", "factory", "APPROVAL"),
             ("verify", "factory", "APPROVAL"),
+            ("review", "factory", "APPROVAL"),
             ("release", "dev", "APPROVAL"),
             ("release", "prod", "APPROVAL"),
             ("release", "staging", "APPROVAL"),

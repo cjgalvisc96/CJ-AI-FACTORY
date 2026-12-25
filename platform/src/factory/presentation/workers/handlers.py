@@ -7,6 +7,7 @@ from typing import Any
 
 from factory.contexts.agents.application.ops import OpsTriageAgent, Signal
 from factory.contexts.agents.application.runner import Agent, AgentRunner
+from factory.contexts.agents.application.tickets import TicketSync
 from factory.contexts.agents.domain.model import AgentTask
 from factory.contexts.governance.application.service import GateRequest, GovernanceService
 from factory.contexts.integrations.application.service import WorkflowRunner
@@ -155,10 +156,17 @@ def ops_signals(ops: OpsTriageAgent, default_tenant: str, default_project: str) 
     return handle
 
 
-def integration_events(runner: WorkflowRunner) -> Handler:
-    """Factory events -> the workflows configured for them."""
+def integration_events(runner: WorkflowRunner, tickets: TicketSync) -> Handler:
+    """Factory events -> the ticket's place on the board, and the workflows configured for them."""
 
     def handle(body: dict[str, Any]) -> None:
+        use_case_id = (body.get("detail") or {}).get("useCaseId")
+        if use_case_id:
+            try:
+                tickets.sync(str(use_case_id), body.get("detail-type", ""))
+            except Exception:
+                # The board is a view of the work; it must never hold a workflow back.
+                log.exception("could not move the ticket of %s", use_case_id)
         for delivery in runner.handle(body.get("detail-type", ""), body.get("detail") or {}):
             log.info(
                 "workflow ran",
