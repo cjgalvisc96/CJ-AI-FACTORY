@@ -1,0 +1,46 @@
+# The pre-merge gate (`task check`) plus the documentation build, one job per task.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: ${{ matrix.gate }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { gate: "check:linter", tools: "task uv" }
+          - { gate: "check:types", tools: "task uv" }
+          - { gate: "check:deadcode", tools: "task uv" }
+          - { gate: "check:architecture", tools: "task uv" }
+          - { gate: "test:coverage", tools: "task uv" }
+          - { gate: "check:gui", tools: "task node" }
+          - { gate: "check:infra", tools: "task opentofu terragrunt helm" }
+          - { gate: "docs:build", tools: "task uv" }
+    steps:
+      - uses: actions/checkout@v7
+      # Tool versions come from mise.toml, as they do locally.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: ${{ matrix.tools }}
+          cache_key_prefix: mise-${{ strategy.job-index }}
+        env:
+          MISE_AUTO_INSTALL: "false"
+      - run: task ${{ matrix.gate }}
+        env:
+          MISE_AUTO_INSTALL: "false"
+          UV_FROZEN: "1"
